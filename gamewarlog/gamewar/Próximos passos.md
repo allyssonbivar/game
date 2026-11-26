@@ -4,6 +4,13 @@ atualizado: 2026-11-26
 ---
 # Próximos passos
 
+## Prioridades (2026-11-26) — o personagem parecer humano
+Ordem combinada com o usuário. Os itens de rosto, mãos e movimento abaixo apontam para cá.
+
+1. [ ] **Cabeça e pescoço humanos** (é o que mais chama atenção): hoje o rosto é uma caixa achatada, sem nariz, boca, órbitas nem queixo; o pescoço é um cilindro reto. Modelar do zero: crânio com volume, órbitas com olhos e pálpebras, nariz, lábios, queixo, mandíbula afinando, orelhas, pescoço que abre para os trapézios; pesos no pescoço e na mandíbula; pele com sombreamento. Depois, expressões simples (esforço, dor) como blend shapes. Sem malha do Holdfast ou do Chivalry (combinados).
+2. [ ] **Mãos humanas**: hoje são cilindros retos de mesma grossura, juntas em blocos, palma em forma de bola, polegar em palito, poucas faces (sombra dura). Causa extra: os dedos são poses fixas (`grip_fingers`) e a malha foi reduzida (bug #83). Refazer a malha (dorso plano, palma, falanges afinando, polegar da palma), pesos nas juntas, dedos com curvas diferentes para envolver a arma; depois dedos animados por ação (fecham no punho, soltam na recuperação).
+3. [ ] **Movimento não robótico**: transições lineares ou com easing simples. Antecipação e desaceleração nos golpes, movimento secundário nos braços e no corpo, respiração, passe de mola nos golpes da baioneta, mistura de animações no AnimBlueprint (ver "Misturar animações" abaixo).
+
 - [x] Sabre: corte para a direita (2026-11-24)
 - [x] Sabre: golpe de cima, estocada, parry, golpe bloqueado, finta (2026-11-24) — ver [[Testes de animação]]
 - [x] Exportar o conjunto de teste do sabre para o Unreal e ligar ao `MeleeCombatComponent` (2026-11-24) — duelo de bots testado
@@ -78,7 +85,7 @@ atualizado: 2026-11-26
 - [ ] Usuário apontar quais golpes ainda parecem robóticos (vídeo curto ajuda) — próximos: passe de mola nos golpes da baioneta, antecipação/peso nos golpes
 - [x] **Fardas francesa e britânica** com farda, barretina, correame, cartucheira e mochila; texturas próprias; 4 LODs; nação escolhida no jogo (2026-11-26) — ver [[Estado atual]]
 - [ ] Usuário avaliar as fardas no jogo (`-EAWNacao=GB` para jogar de britânico)
-- [ ] Rosto: o manequim não tem rosto (só pintura de sobrancelha/cabelo) — modelar cabeça própria com rosto
+- [ ] Rosto: o manequim não tem rosto (só pintura de sobrancelha/cabelo) — modelar cabeça própria com rosto (prioridade 1 acima)
 - [ ] Ossos próprios para as abas da casaca (mola/física) — elimina o resto da colisão no chute/corrida
 - [x] Corrigir as poses do mosquete que atravessam a coxa (aparo dir./esq., chute, recarga + coronhada) — 0,0 cm contra as fardas FR/GB (2026-11-26, bug #85)
 - [ ] Se a 1ª pessoa um dia mostrar as pernas: aplicar a mesma correção nas `_FP` do mosquete (guarda `_FP` junto) — script pronto (`Modelos\fardas\corrigir_coxa_mosquete.py`)
