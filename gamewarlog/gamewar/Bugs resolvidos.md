@@ -77,7 +77,7 @@ atualizado: 2026-11-26
 - Licença do Mixamo: confirmar antes do lançamento (o documento pede "assets originais").
 - ~~Personagem com ~55 mil triângulos: precisa de LODs para 150 x 150~~ → fardas com 4 LODs (23 mil → 1,9 mil) (2026-11-26).
 - Abas da casaca francesa ainda entram 4–6 cm na coxa no chute e 4,4 cm correndo: só resolve de vez com ossos próprios das abas (física/mola) — mudaria o esqueleto.
-- Mosquete atravessa a coxa nas animações de aparo à direita/esquerda (5–7 cm), chute do mosquete (8,5 cm) e recarga (3,7 cm) — **já atravessava o corpo nu**; corrigir nas poses (Blender).
+- ~~Mosquete atravessa a coxa nas animações de aparo à direita/esquerda (5–7 cm), chute do mosquete (8,5 cm) e recarga (3,7 cm)~~ → corrigido nas 5 de 3ª pessoa (bug #85, 2026-11-26). As `_FP` continuam (2,5–8 cm), mas a 1ª pessoa esconde as coxas.
 - Atraso do próprio golpe no multiplayer (sem predição no cliente).
 | 45 | 2026-11-25 | Fumaça/gotas com material quadriculado | Material em instâncias precisa de "Used with Instanced Static Meshes"; e na 4.27 o dado por instância só existe no vertex shader | Flag nos scripts + `VertexInterpolator` no `M_Fumaca` |
 | 46 | 2026-11-25 | Mira 1ª pessoa tapada pelo ombro | Braços de 1ª pessoa do sabre ficam deslocados/inclinados | Mosquete usa encaixe próprio (corpo igual ao de 3ª pessoa) e a câmera vai ao olho ao mirar |
@@ -119,3 +119,5 @@ atualizado: 2026-11-26
 | 82 | 2026-11-26 | Atlas de UV com só ~33% de uso | Mãos decimadas viraram centenas de ilhas pequenas | Ilhas das mãos 0,3×, rosto 1,6×, placas 1,5× → ~49% (FR) |
 | 83 | 2026-11-26 | Mãos "quadradas" na 1ª pessoa | Mãos reduzidas a 16% dos triângulos | 38% no LOD0 (os LODs seguintes continuam leves) |
 | 84 | 2026-11-26 | Abas da casaca entrando nas coxas (chute 8–11 cm, trote 3,5 cm) | Pele linear (sem osso próprio da aba): presas ao quadril a perna atravessa ao ir para trás; presas à coxa a outra perna encosta | Meio-termo medido: 40% da coxa na ponta, mais abertura e folga embaixo → trote ≤ 1,1 cm, chute 4–6 cm |
+| 85 | 2026-11-26 | Coronha do mosquete atravessando a coxa direita (aparo dir./esq., chute, coronhada, recarga: 5–10 cm com a farda) | Poses-chave com a coronha baixa junto à perna; o chute ainda estava na guarda antiga (arma 10 cm abaixo) | `corrigir_coxa_mosquete.py`: gira/desloca a arma nas fontes `SRC_` até a coronha sair (raio da roupa FR/GB + 0,4 cm), reassa; chute levado à guarda atual → 0,0 cm em todas |
+| 86 | 2026-11-26 | Exportar o FBX mudava TODAS as ações no osso `arma` | A pose parada do osso (ações que não o animam, ex. sabre) vai para o FBX; os scripts de edição deixavam outra pose ao salvar | O script guarda e devolve a pose parada e as restrições antes de salvar; FBX conferido: só as ações corrigidas mudam |

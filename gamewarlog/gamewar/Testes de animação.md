@@ -1,6 +1,6 @@
 ---
 tags: [testes, animacao]
-atualizado: 2026-11-24
+atualizado: 2026-11-26
 ---
 # Testes de animação
 
@@ -168,3 +168,6 @@ Capturas a cada 0,2–0,3 s com `-EAWDuelo`; cortes forçados com `-EAWTesteCort
 | Regressão fases 2–3 | ✔ salto 120, correndo 110, chute a 1,4/1,5 m, defesa segurada 4 bloqueios em 10 s |
 | Bot de 35 m (anda, atira, recarrega, carrega) | ✔ 2 tiros a 24,8 m (erraram por pouco), depois correu e lutou |
 | Bot na luta | ✔ golpe correndo (55), golpe de salto (120), combo de 2, chutes em quem segura a defesa, defesa |
+| Mosquete × coxa (teste_colisao, FR e GB) | ✔ aparo dir. 9–10 → 0,0 cm; aparo esq. 7 → 0,0; chute 9–10 → 0,0; coronhada 5–6 → 0,0; recarga 7–8 → 0,0 (bug #85). Começo/fim iguais à guarda |
+| Golpe especial depois da correção da coxa | ✔ sabre 150, baioneta 160 (`-EAWAutoEspecial`, com e sem `-EAWBaioneta`) |
+| Chute do mosquete em jogo (`-EAWBaioneta -EAWAutoGolpe=Chute -EAWCamSegue=260`) | ✔ arma na guarda diagonal durante o chute, coronha fora da coxa erguida; bot empurrado |
