@@ -38,6 +38,8 @@ atualizado: 2026-11-26
 | Texturas das fardas | `Modelos\fardas\gerar_texturas_fardas.py` (Python 3.11 com numpy/Pillow) → `EmpiresAtWar\Texturas\Fardas\T_Farda_<FR/GB>_C/N/ORM.png` |
 | Prévia das fardas em poses / teste de colisão | `Modelos\fardas\preview_poses.py`, `teste_colisao.py` (rodam no `Modelos\fardas\dados\fardas_gerado.blend`, gerado, fora do Git) |
 | Tirar o mosquete da coxa nas animações | `Modelos\fardas\corrigir_coxa_mosquete.py` + `raios_roupa_max.json` (roda no `Soldado.blend`; comando e escolhas no cabeçalho) |
+| Guarda da baioneta fora da coxa andando/agachado | `Modelos\fardas\corrigir_guarda_baioneta.py` (roda no `Soldado.blend`; `analisar` só mede, `corrigir` salva; giro também no `G2_AJUSTE` do texto `eaw_baioneta`) |
+| Trocar ações novas no blend das fardas (antes do teste de colisão) | apagar as ações mexidas no `fardas_gerado.blend` e trazer do `Soldado.blend` (`bpy.data.libraries.load`, `link=False`) |
 | FBX das fardas | `Modelos\Export\SK_Soldado_FR(_LOD1..3).fbx`, `SK_Soldado_GB(...)`, `SK_Peca_FR_*`, `SK_Peca_GB_*` |
 | Importar fardas no Unreal | `EmpiresAtWar\Scripts\import_fardas.py` (editor fechado) → `/Game/Personagem/Fardas` |
 | Nação no código | `EAWCharacter` (`Nacao`, `AplicarNacao`) e `EAWGameMode` (`NacaoDoJogador`, `NacaoDoBot`, `SpawnSoldier`) |

@@ -171,3 +171,5 @@ Capturas a cada 0,2–0,3 s com `-EAWDuelo`; cortes forçados com `-EAWTesteCort
 | Mosquete × coxa (teste_colisao, FR e GB) | ✔ aparo dir. 9–10 → 0,0 cm; aparo esq. 7 → 0,0; chute 9–10 → 0,0; coronhada 5–6 → 0,0; recarga 7–8 → 0,0 (bug #85). Começo/fim iguais à guarda |
 | Golpe especial depois da correção da coxa | ✔ sabre 150, baioneta 160 (`-EAWAutoEspecial`, com e sem `-EAWBaioneta`) |
 | Chute do mosquete em jogo (`-EAWBaioneta -EAWAutoGolpe=Chute -EAWCamSegue=260`) | ✔ arma na guarda diagonal durante o chute, coronha fora da coxa erguida; bot empurrado |
+| Guarda da baioneta andando/agachado × coxa (teste_colisao, FR e GB) | ✔ `GuardaBaioneta+Trote_*`/`+Agachado_*` 2–4,6 → **0,0 cm** (corpo nu 1,5–3,5 → 0,0); aparos, estocadas, coronhada, bloqueado, finta e chute 0,0; emendas com a guarda 0,0 cm (bug #87) |
+| Golpe especial depois da guarda nova | ✔ sabre 150 (`upperarm_l`), baioneta 160 (`upperarm_r`) — igual a antes (`-EAWAutoEspecial`, baioneta com `-EAWBaioneta` sem `-EAWArma`) |

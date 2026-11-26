@@ -82,6 +82,8 @@ atualizado: 2026-11-26
 - [ ] Ossos próprios para as abas da casaca (mola/física) — elimina o resto da colisão no chute/corrida
 - [x] Corrigir as poses do mosquete que atravessam a coxa (aparo dir./esq., chute, recarga + coronhada) — 0,0 cm contra as fardas FR/GB (2026-11-26, bug #85)
 - [ ] Se a 1ª pessoa um dia mostrar as pernas: aplicar a mesma correção nas `_FP` do mosquete (guarda `_FP` junto) — script pronto (`Modelos\fardas\corrigir_coxa_mosquete.py`)
-- [ ] Mosquete na guarda da baioneta **andando/agachado** ainda encosta 2–4,6 cm na coxa da farda (teste_colisao: `GuardaBaioneta+Trote_*`/`+Agachado_*`; corpo nu 1,5–3,5 cm) — subir/abrir um pouco a guarda (mexe em todos os golpes da baioneta)
+- [x] Mosquete na guarda da baioneta **andando/agachado** encostava 2–4,6 cm na coxa da farda → 0,0 cm (guarda girada 2,4°, mesmo giro nas pontas dos 9 golpes; 2026-11-26, bug #87)
+- [ ] Usuário ver em jogo a guarda da baioneta nova andando/agachado (coronha 6 cm mais para fora)
+- [ ] Se for preciso rodar `build_bay()` de novo: refazer antes as correções da coxa nas fontes (`corrigir_coxa_mosquete.py` com as escolhas do cabeçalho; a guarda já vem certa pelo `G2_AJUSTE`)
 - [ ] `AS_Mosquete_Recarga_FP` não bate com a sua fonte `SRC_` (antebraços ~40° diferentes): refazer a fonte antes de mexer nela
 - [ ] Outras tropas/companhias (granadeiros, voltigeurs, oficiais, tambores) e outras nações: o gerador já separa nação → peça → pintura
