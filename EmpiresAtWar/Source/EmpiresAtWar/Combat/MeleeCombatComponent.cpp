@@ -54,6 +54,7 @@ void UMeleeCombatComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(UMeleeCombatComponent, Rep);
 	DOREPLIFETIME(UMeleeCombatComponent, Stamina);
+	DOREPLIFETIME(UMeleeCombatComponent, SpecialReadyTime);
 }
 
 const FMeleeWeaponConfig& UMeleeCombatComponent::GetConfig() const
@@ -263,12 +264,22 @@ void UMeleeCombatComponent::HandleChargeStart()
 	{
 		return;
 	}
+	if (GetSpecialCooldownLeft() > 0.f)
+	{
+		UE_LOG(LogEAWCombat, Log, TEXT("%s: golpe especial em recarga (%.0f s)"), GetOwner() ? *GetOwner()->GetName() : TEXT("?"), GetSpecialCooldownLeft());
+		return;
+	}
 	bComboQueued = false;
 	bChargeFromCombo = Rep.State == EMeleeState::Recovery;
 	ChargeComboStep = Rep.ComboStep;
 	Rep.ComboStep = 0;
 	// A carga fica em Windup ate o dono soltar (limite de 20 s, depois desiste sozinho).
 	EnterState(EMeleeState::Windup, EAttackDirection::Special, 20.f);
+}
+
+float UMeleeCombatComponent::GetSpecialCooldownLeft() const
+{
+	return FMath::Max(0.f, SpecialReadyTime - Now());
 }
 
 void UMeleeCombatComponent::HandleChargeRelease(bool bFire, EAttackDirection Fallback)
@@ -283,6 +294,7 @@ void UMeleeCombatComponent::HandleChargeRelease(bool bFire, EAttackDirection Fal
 	if (bFire && Spec && Now() - Rep.StartTime >= Config.ChargeTime - 0.15f && SpendStamina(Spec->StaminaCost))
 	{
 		EnterState(EMeleeState::Release, EAttackDirection::Special, Spec->Release * TimeMultiplier());
+		SpecialReadyTime = Now() + SpecialCooldown;   // so volta depois de 1 minuto
 		UE_LOG(LogEAWCombat, Log, TEXT("%s: GOLPE ESPECIAL"), GetOwner() ? *GetOwner()->GetName() : TEXT("?"));
 		return;
 	}

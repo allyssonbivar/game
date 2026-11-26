@@ -693,7 +693,8 @@ void AEAWCharacter::InputSlash()
 	// Andando para a frente (W) e em guarda: comeca a carregar o golpe especial; soltar antes de 3 s vira o corte normal.
 	bAttackHeld = true;
 	const EMeleeState S = Combat->GetState();
-	if (GetInputAxisValue(TEXT("MoveForward")) > 0.5f && (S == EMeleeState::Idle || S == EMeleeState::Recovery))
+	// Em recarga (1 minuto depois de cada especial): W + clique vira o golpe normal.
+	if (GetInputAxisValue(TEXT("MoveForward")) > 0.5f && (S == EMeleeState::Idle || S == EMeleeState::Recovery) && Combat->GetSpecialCooldownLeft() <= 0.f)
 	{
 		Combat->RequestChargeStart();
 		return;

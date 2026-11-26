@@ -451,6 +451,8 @@ public:
 	EEAWWeapon GetSecondaryWeapon() const { return SecondaryWeapon; }
 	/** Teste (-EAWAutoPegar): como se apertasse F. */
 	void TestStartPickup() { InputInteractPressed(); }
+	/** Arma branca, ou mosquete com baioneta (X): clique = golpes (e o especial). */
+	bool IsMeleeMode() const { return UsesMeleeInput(); }
 protected:
 	UFUNCTION(Server, Reliable) void ServerSetBayonet(bool bNew);
 	/** Arma de fogo em modo de tiro (mosquete sem X, ou pistola). */

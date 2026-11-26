@@ -66,6 +66,11 @@ Ordem combinada com o usuário. Os itens de rosto, mãos e movimento abaixo apon
 - [ ] Cabeça (não pescoço): animação/efeito próprio de tiro na cabeça (referência "brain burst")
 - [x] Golpe especial carregado (segurar 3 s + W) para sabre, faca, machado e baioneta (2026-11-26)
 - [ ] Bots usarem o golpe especial (e aparar quando virem o braço puxado)
+- [x] Recarga de 1 minuto no golpe especial + tempo no HUD (2026-11-26)
+- [ ] Testar a recarga do especial em jogo (o teste automático mata o bot no 1º especial, então a 2ª tentativa não foi exercitada)
+- [ ] **Chute do mosquete "horrível"** (vídeo `Modelos/ex/erros/erro2.mp4`, 11,2 s e 12,4 s): a perna sobe dobrada para trás/de lado, não parece um chute para a frente — refazer o movimento
+- [ ] **Coronhada entrando na malha** (farda/corpo): medir a arma contra tronco e braços (o `teste_colisao.py` só mede as pernas) e corrigir
+- [ ] Especial no jogo do usuário (vídeo erro2): o soldado da janela principal estava no modo **tiro** (sem X) — com o mosquete o especial só sai no modo baioneta (X)
 - [ ] Animação própria do especial para o machado (hoje usa a estocada do sabre)
 - [x] Morte própria do golpe especial + poça de sangue + sangue no chão até renascer (2026-11-26)
 - [ ] Renascimento de verdade (hoje só o reset de teste): ao renascer, apagar o sangue do morto (já ligado em `EndPlay`/reset)

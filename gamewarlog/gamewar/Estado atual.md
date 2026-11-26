@@ -180,6 +180,7 @@ Todas começam e terminam na guarda. Golpes aceleram até o impacto (ease-in) e 
 - **Dano:** 150 (baioneta 160) = **fatal no tronco**; atravessa o braço que guarda o peito. Custa 22–28 de stamina. Se for **aparado**, o atacante fica atordoado 1,8× mais tempo. Quem leva o golpe fica atordoado 0,9 s.
 - **Efeito:** respingo de volta na entrada + leque de filetes na saída + **jorro contínuo pelas costas** (1,6 s, perdendo força), trava de impacto e tremor de câmera.
 - Multiplayer: a carga é um estado replicado (os outros veem o braço puxado = aviso para aparar); o servidor só aceita o golpe com a carga completa.
+- **Recarga (2026-11-26):** 60 s depois de cada especial (`UMeleeCombatComponent::SpecialCooldown`, `SpecialReadyTime` replicado, hora do servidor). Em recarga o servidor recusa a carga (log "golpe especial em recarga"), o clique com W vira o golpe normal e o HUD mostra "Golpe especial: N s".
 - Modo de teste: `-EAWAutoEspecial` (carrega e solta sozinho, em ciclo). Ex.: `-EAWBot -EAWBotPassivo -EAWAutoEspecial -EAWArma=Sabre -EAWBotDist=280 -EAWCampo -EAWCamBot=330`.
 
 ## Morte pelo golpe especial + sangue no chão até renascer (2026-11-26) ✔ testado (câmera do alto e multiplayer)

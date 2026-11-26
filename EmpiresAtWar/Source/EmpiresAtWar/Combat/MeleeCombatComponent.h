@@ -112,6 +112,9 @@ public:
 	bool IsCharging() const { return Rep.State == EMeleeState::Windup && Rep.Direction == EAttackDirection::Special; }
 	/** 0..1 da carga do golpe especial. */
 	float GetChargeAlpha() const;
+	/** Golpe especial: segundos que faltam para poder usar de novo (0 = pronto). Recarga de SpecialCooldown s depois de cada especial. */
+	float GetSpecialCooldownLeft() const;
+	static constexpr float SpecialCooldown = 60.f;
 	/** Proximo lado do corte (alterna a cada corte). */
 	EAttackDirection PeekNextSlash() const { return bNextSlashLeft ? EAttackDirection::SlashLeft : EAttackDirection::SlashRight; }
 	void ConsumeNextSlash() { bNextSlashLeft = !bNextSlashLeft; }
@@ -210,6 +213,10 @@ protected:
 
 	UPROPERTY(Replicated)
 	float Stamina = 100.f;
+
+	/** Hora do servidor (Now) em que o golpe especial volta a ficar disponivel. */
+	UPROPERTY(Replicated)
+	float SpecialReadyTime = 0.f;
 
 	UPROPERTY()
 	USceneComponent* WeaponPivot = nullptr;

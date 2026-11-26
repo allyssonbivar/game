@@ -47,6 +47,20 @@ void AEAWHUD::DrawHUD()
 		DrawRect(P >= 1.f ? FLinearColor(0.9f, 0.15f, 0.1f, 1.f) : FLinearColor(0.95f, 0.75f, 0.3f, 1.f), BarX + 1.f, BarY + 1.f, (BarW - 2.f) * P, 7.f);
 	}
 
+	// Golpe especial em recarga: tempo que falta (so com arma branca ou baioneta).
+	if (UMeleeCombatComponent* C = Soldier->GetCombat())
+	{
+		const float Left = C->GetSpecialCooldownLeft();
+		if (Left > 0.f && Soldier->IsMeleeMode())
+		{
+			UFont* Font = GEngine ? GEngine->GetSmallFont() : nullptr;
+			const FString Label = FString::Printf(TEXT("Golpe especial: %d s"), FMath::CeilToInt(Left));
+			float TW = 0.f, TH = 0.f;
+			GetTextSize(Label, TW, TH, Font, 1.f);
+			DrawText(Label, FLinearColor(0.85f, 0.85f, 0.85f, 0.9f), W * 0.5f - TW * 0.5f, H * 0.70f, Font, 1.f);
+		}
+	}
+
 	// Combo: mostra o passo (2o golpe) e o golpe final (3o clique ou 2 cliques + E).
 	if (UMeleeCombatComponent* C = Soldier->GetCombat())
 	{
