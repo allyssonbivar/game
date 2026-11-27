@@ -54,3 +54,6 @@ atualizado: 2026-11-26
 ## Velocidade dos golpes e escudo (decisão do usuário, 2026-11-27)
 - **Escudo não entra** no jogo (confirmado de novo depois da especificação de combate).
 - Os golpes ficam **só um pouco mais rápidos** que hoje — **não** iguais aos da [[Referência - rig, locomoção e combate (especificação)]] (lá a preparação é 133–233 ms; a nossa é 0,45 s). O peso do golpe continua.
+
+## Priorização (decisão do usuário, 2026-11-27)
+- O usuário deixou **o Claude decidir a ordem** das tarefas. A ordem está em [[Próximos passos]] → "Ordem geral". O usuário pode mudar quando quiser.

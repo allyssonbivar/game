@@ -1,8 +1,20 @@
 ---
 tags: [planejamento]
-atualizado: 2026-11-26
+atualizado: 2026-11-27
 ---
 # Próximos passos
+
+## Ordem geral (decidida pelo Claude a pedido do usuário, 2026-11-27)
+O usuário pediu: "você decide a priorização". Critério: primeiro o que é rápido e já está pronto; depois o que outras tarefas precisam (dependências); por último as novidades grandes.
+
+0. [ ] **Ganhos rápidos** (1 sessão curta): golpes ~15% mais rápidos (receita pronta, ver "Golpes um pouco mais rápidos") + conferir a janela de parry contra os 150 ms da especificação.
+1. [ ] **Cabeça e pescoço humanos** + **chapéus separados** do corpo (FR e GB) + cabeça modelada já em pedaços para **esfacelar** (ver prioridade 1 abaixo). Vem antes porque o esfacelamento, a decapitação melhor e o canhão dependem disso.
+2. [ ] **Mãos humanas** + ossos de torção do braço (a especificação pede; hoje é restrição de 50%).
+3. [ ] **Movimento não robótico** + teste da **inercialização** com um AnimBP fino (ver "Inercialização com Animation Blueprint"). Junto porque os dois atacam o mesmo problema (trocas duras de animação).
+4. [ ] **Desmembramento melhor:** cortar por velocidade da arma (> 850 cm/s) e ângulo (±35°), corte do **antebraço**, e o **esfacelamento** da cabeça com os pedaços do item 1.
+5. [ ] **Armas de cada nação** e **tabela única de armas**: Brown Bess (GB) × Charleville (FR), pistola britânica, diâmetros/massas corretos das balas, bala por material (madeira, pedra, metal, água). Ver [[Mosquetes e pistolas - dados físicos]].
+6. [ ] **Canhão** (grande): peça e equipe, balística com ricochete (varredura de esfera), dano por região, os 3 níveis (direto, próximo, distante), bala rasa × granada, `-EAWTesteCanhao`. Usa a tabela do item 5 e o gore dos itens 1 e 4. Ver [[Canhão - dados físicos]] e [[Canhão britânico - dados físicos]]; falta a velocidade dos britânicos.
+7. [ ] **Polimento:** armas guardadas no corpo (bainha, coldre), decals de sangue melhores (Fab grátis, se a licença permitir), grama amassada por onde as tropas passam, build final com os mapas de grama.
 
 ## Prioridades (2026-11-26) — o personagem parecer humano
 Ordem combinada com o usuário. Os itens de rosto, mãos e movimento abaixo apontam para cá.
