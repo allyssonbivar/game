@@ -23,8 +23,9 @@ atualizado: 2026-11-26
 - [[Canhão - dados físicos]] — Gribeauval de 12 libras: bala, física, dano, valores no Unreal
 - [[Canhão britânico - dados físicos]] — britânicos de 6, 9 e 12 libras (Blomefield)
 - [[Mosquetes e pistolas - dados físicos]] — Brown Bess, Charleville 1777, pistolas britânica e francesa
+- [[Referência - rig, locomoção e combate (especificação)]] — ossos, empunhadura, locomoção, tempos de golpe, defesas, desmembramento (só estudo)
 
 ## Sessões
 - [[2026-11-24]] — REA, Ghidra, protótipo de combate no Unreal, personagem e primeiras animações do sabre
 - [[2026-11-26]] — mosquete fora da coxa nas animações (aparo, chute, coronhada, recarga) e na guarda da baioneta andando/agachado; mapa com terreno e grama e o peso medido
-- [[2026-11-27]] — documentado: cabeça que esfacela (especial, golpe forte, canhão) e chapéus separados; efeitos do canhão (direto, próximo, distante) e dados físicos dos canhões e das armas de fogo portáteis
+- [[2026-11-27]] — documentado: cabeça que esfacela (especial, golpe forte, canhão) e chapéus separados; efeitos do canhão (direto, próximo, distante) dados físicos dos canhões e das armas de fogo portáteis; especificação de rig e combate
