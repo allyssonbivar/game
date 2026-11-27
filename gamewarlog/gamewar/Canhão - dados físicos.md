@@ -5,6 +5,7 @@ atualizado: 2026-11-27
 # Canhão francês Gribeauval de 12 libras — dados físicos
 
 Referência trazida pelo usuário (2026-11-27) para implementar o canhão com **bala maciça de ferro**.
+Britânico (6/9/12 libras, Blomefield): [[Canhão britânico - dados físicos]] — não confundir os dois 12 libras.
 Efeitos no soldado: [[Combinados]] → "Canhão" e [[Próximos passos]] → "Canhão".
 
 ## 1. Canhão e projétil
