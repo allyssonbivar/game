@@ -48,4 +48,5 @@ atualizado: 2026-11-26
   1. **Impacto direto:** desmembramento ou destruição grave do corpo.
   2. **Impacto próximo:** o soldado é **arremessado**, fica ferido e perde o equilíbrio.
   3. **Impacto distante:** susto, poeira, som e efeito de pressão.
+- **Física e dano da bala:** [[Canhão - dados físicos]] (Gribeauval 12 lb). Amputação **só por colisão real** com o membro. Balística, dano e gore em sistemas separados.
 - O Claude propôs melhorias (item 4 do pedido) em [[Próximos passos]] → "Canhão"; **são sugestões, o usuário ainda decide**.

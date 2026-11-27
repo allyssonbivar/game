@@ -15,6 +15,7 @@ Ordem combinada com o usuário. Os itens de rosto, mãos e movimento abaixo apon
      - Gatilhos no código: especial que acerta a cabeça; golpe na cabeça acima de um limite de dano; canhão (quando existir). Respeitar `-EAWSemSangue`.
 
 ## Canhão — efeitos no soldado (pedido do usuário, 2026-11-27; regras em [[Combinados]])
+Dados físicos da bala (Gribeauval 12 lb, 5,88 kg, 390 m/s, 447 kJ, ricochete, dano por região, 3 sistemas separados): [[Canhão - dados físicos]].
 Base do usuário: só cabeça → esfacela; corpo direto → 1) direto: desmembramento/destruição; 2) próximo: arremessado, ferido, sem equilíbrio; 3) distante: susto, poeira, som, pressão.
 
 **Melhorias sugeridas pelo Claude (aguardando o usuário):**

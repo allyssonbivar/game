@@ -20,8 +20,9 @@ atualizado: 2026-11-26
 - [[Chivalry - vídeo 1]] — troca de arma, pickup, pulo e defesa
 - [[Chivalry - vídeo 2]] — avaliação "não está profissional" e o que falta
 - [[Holdfast - vídeo 1]] — mortes (ragdoll), câmera da morte, corpos, mosquete, classes
+- [[Canhão - dados físicos]] — Gribeauval de 12 libras: bala, física, dano, valores no Unreal
 
 ## Sessões
 - [[2026-11-24]] — REA, Ghidra, protótipo de combate no Unreal, personagem e primeiras animações do sabre
 - [[2026-11-26]] — mosquete fora da coxa nas animações (aparo, chute, coronhada, recarga) e na guarda da baioneta andando/agachado; mapa com terreno e grama e o peso medido
-- [[2026-11-27]] — documentado: cabeça que esfacela (especial, golpe forte, canhão) e chapéus separados; efeitos do canhão (direto, próximo, distante)
+- [[2026-11-27]] — documentado: cabeça que esfacela (especial, golpe forte, canhão) e chapéus separados; efeitos do canhão (direto, próximo, distante) e dados físicos do Gribeauval 12 lb
