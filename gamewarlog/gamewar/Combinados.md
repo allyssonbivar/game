@@ -36,3 +36,8 @@ atualizado: 2026-11-26
 ## Fardas (2026-11-26)
 - `Modelos\ex\Textures` e `Modelos\ex\Meshes` são arquivos **extraídos do Holdfast** → **só referência visual** (como o Chivalry 2). As fardas do jogo são feitas do zero por script; nenhuma malha ou textura deles entra no projeto.
 - Toda mudança nas fardas: rodar de novo `teste_colisao.py` e conferir o golpe especial (150/160).
+
+## Cabeça esfacelada (decisão do usuário, 2026-11-27)
+- Se o jogador usar o **golpe especial**, **bater muito forte na cabeça** ou uma **bala de canhão pegar direto na cabeça**, a cabeça **esfacela**.
+- Por isso **os chapéus ficam separados** do corpo (voam e caem no chão).
+- Fazer quando começar a 1ª prioridade (cabeça e pescoço humanos). Referência visual: `Modelos\ex\esfacela.mp4` (só estudo, fora do Git).

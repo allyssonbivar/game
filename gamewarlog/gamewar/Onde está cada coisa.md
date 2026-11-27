@@ -49,3 +49,4 @@ atualizado: 2026-11-26
 | Ferramentas C++ do terreno/grama | `Source\EmpiresAtWar\Tools\EAWEditorTools.cpp` (`CriarTerreno`, `CriarMaterialTerreno`, `CriarMaterialGrama`, `CriarTipoGrama`, `ConstruirMapasGrama`) |
 | Medir o peso da grama | `EmpiresAtWar\Teste_Grama.bat` → `Source\EmpiresAtWar\Tools\EAWBench.cpp` (`-EAWBench=`) |
 | Texturas do Starter Content (Epic, livres) | `EmpiresAtWar\Content\StarterContent\Textures\` (só as usadas) |
+| Referência da cabeça esfacelada (só estudo, fora do Git) | `Modelos\ex\esfacela.mp4`; morte sem cabeça: `Modelos\ex\DyingWithouthead.fbx` |
