@@ -13,3 +13,20 @@ Ordem combinada com o usuário. Os itens de rosto, mãos e movimento abaixo apon
      - **Chapéus/barretinas separados do corpo** (malha e ator próprios, presos ao osso `head`): no esfacelamento, e também na decapitação, o chapéu voa com física e fica no chão. Hoje o chapéu está na malha da farda → separar nas fardas FR e GB.
      - Corpo sem cabeça cai com ragdoll ou com a animação `Modelos\ex\DyingWithouthead.fbx` (já está na pasta, fora do Git — conferir licença/origem antes de usar).
      - Gatilhos no código: especial que acerta a cabeça; golpe na cabeça acima de um limite de dano; canhão (quando existir). Respeitar `-EAWSemSangue`.
+
+## Canhão — efeitos no soldado (pedido do usuário, 2026-11-27; regras em [[Combinados]])
+Base do usuário: só cabeça → esfacela; corpo direto → 1) direto: desmembramento/destruição; 2) próximo: arremessado, ferido, sem equilíbrio; 3) distante: susto, poeira, som, pressão.
+
+**Melhorias sugeridas pelo Claude (aguardando o usuário):**
+- **Dois tipos de munição, como na época:**
+  - **Bala rasa (sólida, 6 ou 12 libras, ~9–12 cm, ~450 m/s):** não explode. Atravessa uma fileira e **quica no chão** (ricochete), indo mais longe e ferindo quem está na linha. Os níveis valem **ao longo da trajetória**: na linha = direto, a ~1 m da linha = próximo (vento da bala, terra jogada), mais longe = distante. Bala quase parada rolando ainda quebra pé/canela (desmembra a perna).
+  - **Granada (obus, explode):** os 3 níveis em **círculo** em volta da explosão. Sugestão de raios: direto < 1,5 m, próximo 1,5–6 m, distante 6–25 m.
+  - (Depois) **Metralha** de perto: cone de bolinhas, usa os ferimentos de bala que já temos.
+- **Direto no corpo — variar o resultado pelo ponto do impacto:** tronco → corpo partido em dois (a partida de tronco que ficou para o canhão); perna → perna arrancada e o soldado cai vivo (incapacitado, sangrando); braço → braço arrancado. A bala perde pouca força a cada corpo e segue.
+- **Próximo — arremesso pelo que já existe:** ragdoll com empurrão para fora do impacto (proporcional à distância), ferimento aleatório leve/médio (`WoundComponent`), e quem sobrevive levanta **devagar** (animação de levantar) e fica tonto alguns segundos (mira treme, anda mais devagar). Arma pode cair da mão (já temos arma no chão).
+- **Distante — sem dano:** tremor de câmera pela distância, **zumbido** e som abafado por 2–4 s (filtro), poeira/terra caindo, tela um pouco mais escura nas bordas; o soldado se abaixa ou se encolhe (reação curta no tronco).
+- **Chão:** cratera rasa/marca de terra (decal) e terra/grama voando; a bala fica no chão.
+- **Multiplayer:** o servidor decide quem foi atingido e em que nível; cada máquina desenha poeira, som e câmera.
+- **Opção do jogador:** `-EAWSemSangue` troca desmembramento/esfacelamento por queda simples.
+- **Teste:** modo `-EAWTesteCanhao` (tiro em linha nos bots parados) para conferir os 3 níveis.
+- **Depende de:** canhão no jogo (peça, equipe, tiro) — ainda não existe; e da cabeça nova (esfacelar) e chapéus separados (prioridade 1).

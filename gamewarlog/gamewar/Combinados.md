@@ -41,3 +41,11 @@ atualizado: 2026-11-26
 - Se o jogador usar o **golpe especial**, **bater muito forte na cabeça** ou uma **bala de canhão pegar direto na cabeça**, a cabeça **esfacela**.
 - Por isso **os chapéus ficam separados** do corpo (voam e caem no chão).
 - Fazer quando começar a 1ª prioridade (cabeça e pescoço humanos). Referência visual: `Modelos\ex\esfacela.mp4` (só estudo, fora do Git).
+
+## Canhão: o que acontece com quem é atingido (decisão do usuário, 2026-11-27)
+- **Pegou só na cabeça:** a cabeça **esfacela** (ver "Cabeça esfacelada" acima).
+- **Pegou direto no corpo:**
+  1. **Impacto direto:** desmembramento ou destruição grave do corpo.
+  2. **Impacto próximo:** o soldado é **arremessado**, fica ferido e perde o equilíbrio.
+  3. **Impacto distante:** susto, poeira, som e efeito de pressão.
+- O Claude propôs melhorias (item 4 do pedido) em [[Próximos passos]] → "Canhão"; **são sugestões, o usuário ainda decide**.
