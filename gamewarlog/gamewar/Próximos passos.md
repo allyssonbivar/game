@@ -99,3 +99,12 @@ Ordem combinada com o usuário. Os itens de rosto, mãos e movimento abaixo apon
 - [ ] Se for preciso rodar `build_bay()` de novo: refazer antes as correções da coxa nas fontes (`corrigir_coxa_mosquete.py` com as escolhas do cabeçalho; a guarda já vem certa pelo `G2_AJUSTE`)
 - [ ] `AS_Mosquete_Recarga_FP` não bate com a sua fonte `SRC_` (antebraços ~40° diferentes): refazer a fonte antes de mexer nela
 - [ ] Outras tropas/companhias (granadeiros, voltigeurs, oficiais, tambores) e outras nações: o gerador já separa nação → peça → pintura
+
+## Terreno e grama (2026-11-26)
+- [x] Mapa `Teste_Terreno` com Landscape de 1 km e grama 3D; peso medido em 4 densidades (ver [[Estado atual]]).
+- [ ] **Medir de novo com o carregador ligado** (`Teste_Grama.bat`): na bateria o FPS trava em 30.
+- [ ] Escolher a densidade do jogo (sugestão: 0,5 = 5 tufos/m² e corte em 40–60 m) e ligar `grass.DensityScale` às opções de qualidade.
+- [ ] Grama mais realista: folhas com textura e transparência (cards) em vez de geometria, ou grama da Megascans/Fab com licença que permita jogo comercial **e** que tenha versão para UE 4.27.
+- [ ] Thread do jogo +5 ms com grama: testar `grass.MaxUpdateFrequency`/menos componentes por atualização antes do jogo com 150 soldados.
+- [ ] Grama amassada onde as tropas passam / sangue sobre a grama (decal) — depois.
+- [ ] Build final (cooked): conferir que os mapas de grama vão junto.

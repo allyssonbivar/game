@@ -44,3 +44,8 @@ atualizado: 2026-11-26
 | Importar fardas no Unreal | `EmpiresAtWar\Scripts\import_fardas.py` (editor fechado) → `/Game/Personagem/Fardas` |
 | Nação no código | `EAWCharacter` (`Nacao`, `AplicarNacao`) e `EAWGameMode` (`NacaoDoJogador`, `NacaoDoBot`, `SpawnSoldier`) |
 | Referência de fardas (Holdfast extraído, só estudo, fora do Git) | `Modelos\ex\Textures`, `Modelos\ex\Meshes` |
+| Mapa de teste com terreno e grama | `EmpiresAtWar\Content\Mapas\Teste_Terreno.umap` + `Content\Mapas\Terreno\` (tufo, materiais, tipo de grama) |
+| Criar/refazer o mapa do terreno | apagar `Content\Mapas\Teste_Terreno.umap` e rodar `Scripts\criar_mapa_terreno.py` (editor fechado, `-AllowCommandletRendering`; comando no cabeçalho) |
+| Ferramentas C++ do terreno/grama | `Source\EmpiresAtWar\Tools\EAWEditorTools.cpp` (`CriarTerreno`, `CriarMaterialTerreno`, `CriarMaterialGrama`, `CriarTipoGrama`, `ConstruirMapasGrama`) |
+| Medir o peso da grama | `EmpiresAtWar\Teste_Grama.bat` → `Source\EmpiresAtWar\Tools\EAWBench.cpp` (`-EAWBench=`) |
+| Texturas do Starter Content (Epic, livres) | `EmpiresAtWar\Content\StarterContent\Textures\` (só as usadas) |

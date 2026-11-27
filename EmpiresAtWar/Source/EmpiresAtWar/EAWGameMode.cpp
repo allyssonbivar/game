@@ -21,6 +21,7 @@
 #include "EngineUtils.h"
 #include "Camera/CameraComponent.h"
 #include "GameFramework/PlayerStart.h"
+#include "Tools/EAWBench.h"
 
 AEAWGameMode::AEAWGameMode()
 {
@@ -125,6 +126,11 @@ void AEAWGameMode::HandleStartingNewPlayer_Implementation(APlayerController* New
 	if (FParse::Param(Cmd, TEXT("EAWCampo")))
 	{
 		SpawnTestField(GetWorld());
+	}
+	// -EAWBench=0,0.25,0.5,1: mede o peso da grama em cada densidade e fecha (Tools/EAWBench).
+	if (FCString::Strifind(Cmd, TEXT("-EAWBench")) && !TActorIterator<AEAWBench>(GetWorld()))
+	{
+		GetWorld()->SpawnActor<AEAWBench>();
 	}
 
 	if (bDuel)

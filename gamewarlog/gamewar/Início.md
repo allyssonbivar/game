@@ -23,4 +23,4 @@ atualizado: 2026-11-26
 
 ## Sessões
 - [[2026-11-24]] — REA, Ghidra, protótipo de combate no Unreal, personagem e primeiras animações do sabre
-- [[2026-11-26]] — mosquete fora da coxa nas animações (aparo, chute, coronhada, recarga) e na guarda da baioneta andando/agachado
+- [[2026-11-26]] — mosquete fora da coxa nas animações (aparo, chute, coronhada, recarga) e na guarda da baioneta andando/agachado; mapa com terreno e grama e o peso medido

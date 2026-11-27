@@ -318,3 +318,23 @@ No jogo as pernas vêm do trote/agachado e o tronco (com o mosquete preso ao pei
 - **Resultado (`teste_colisao.py`, FR e GB):** as 13 combinações `GuardaBaioneta+Trote/Agachado` e as 10 ações → **0,0 cm** (corpo nu também 0,0). Ações com mosquete > 0,8 cm: 24 → 11, todas `_FP` (iguais a antes). Roupa × roupa sem mudança (19 FR / 14 GB, as mesmas de antes).
 - **Só 20 ações mudaram** (10 `AS_` + 10 `SRC_`), conferido curva a curva contra `Modelos\Soldado_backup_antes_guarda_baioneta.blend` e no FBX exportado.
 - **Vareta (pino) fora do lugar nos golpes de baioneta (bug #88):** saía até 29 cm do cano no meio de 8 golpes (aparos, estocadas, coronhada, bloqueado, finta), na 3ª e na 1ª pessoa. Causa: `blend()` do `eaw_rifle` misturava a vareta no mundo, separada da arma (cortava o arco quando o mosquete girava). Correção: vareta zerada (presa à arma) nas 32 ações (`AS_`/`SRC_`, normal e `_FP`) e `blend()` mistura a vareta no espaço da arma. Ainda com o mesmo defeito, não mexidas: `Baixar`/`Erguer` (3,5–4 cm) e o golpe especial (3,3 cm, não pode mudar).
+
+## Mapa de teste com terreno e grama — `/Game/Mapas/Teste_Terreno` (2026-11-26) ✔ testado
+- **Terreno:** Landscape de 1008 × 1008 m (8 × 8 componentes de 126 m, 1 m por quadrado), centro plano (30 m) e morros suaves de até ±9 m depois de 120 m.
+  Material `M_Terreno`: grama + manchas de terra batida (texturas do **Starter Content da Epic**: `T_Ground_Grass`, `T_Ground_Gravel`, `T_Perlin_Noise_M`, copiadas para `/Game/StarterContent/Textures`), variação de cor a cada 60 m.
+- **Grama 3D:** `SM_Tufo_Grama` gerado por script (22 folhas curvas, 176 triângulos, LODs 100/45/15%), material `M_Grama` (folhagem de 2 lados, cor da base até a ponta, tufos secos ao acaso, vento `SimpleGrassWind` da engine, normal "para cima" para receber a luz do chão).
+  `LGT_Grama` (Landscape Grass Type): **10 tufos/m²** na densidade 1, some entre **40 e 60 m**, sem sombra própria, nasce só fora das manchas de terra.
+- **Luz:** sol móvel, céu (`SkyAtmosphere`), luz do céu em tempo real, neblina. Nada de luz pré-calculada.
+- **Atalhos:** `EmpiresAtWar\Mapa_Terreno.bat` (joga no mapa, com `stat fps` e `stat unit`) e `Teste_Grama.bat` (mede e mostra o resultado).
+  No console do jogo: `grass.DensityScale 0.5` + `grass.FlushCache` muda a densidade; `grass.Enable 0` desliga.
+- **Medição `-EAWBench=0,0.25,0.5,1`** (`Tools\EAWBench`): para cada densidade espera 8 s, mede 8 s, tira captura (`Saved\Testes\Grama_*.png`), roda 5× `ProfileGPU` e escreve `EAWBench:` no log; fecha sozinho. Sem input durante o teste (a tecla B criava bot).
+- **Peso medido** (RTX 3050 notebook, **na bateria**, 1600 × 900, câmera parada no centro):
+| Densidade (`grass.DensityScale`) | Tufos/m² | Triângulos/quadro | GPU real (mediana de 5 `ProfileGPU`) | Thread do jogo | FPS (travado em 30 na bateria) |
+|---|---|---|---|---|---|
+| 0 (sem grama) | 0 | 0,55 M | 4,7 ms | 4–5 ms | 29,7 |
+| 0,25 | 2,5 | 1,08 M | 5,4 ms | 9 ms | 29,7 |
+| 0,5 | 5 | 1,52 M | 5,4–5,9 ms | 4,5–9 ms | 29,8 |
+| 1 | 10 | 2,34 M | 6,6–6,7 ms | 10–11 ms | 29,6 / **14,9** (2ª rodada) |
+  - Leitura: a grama cheia custa **~+2 ms de GPU** (+40%) e **~+5 ms na thread do jogo** (atualização da grama em volta da câmera), e multiplica os triângulos por 4 e as chamadas de desenho de ~76 para ~2.300.
+  - **Na bateria a NVIDIA trava o jogo em 30 FPS** (Battery Boost): o FPS e o "GPU" do `stat unit` ficam presos em 33 ms. Na 2ª rodada a densidade 1 passou de 33 ms e caiu para **15 FPS**. Para o FPS de verdade: rodar `Teste_Grama.bat` **com o carregador ligado**.
+- ⚠ **Fora do editor a grama só nasce com os "mapas de grama" salvos no mapa** (`ConstruirMapasGrama` no script). Mudou o material do terreno ou o terreno → rodar o script de novo.

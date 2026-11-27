@@ -15,13 +15,13 @@ public class EmpiresAtWar : ModuleRules
 			"CoreUObject",
 			"Engine",
 			"InputCore",
-			"AIModule", "PhysicsCore"
+			"AIModule", "PhysicsCore", "Landscape", "RenderCore", "RHI"
 		});
 
 		// Ferramentas chamadas pelos scripts do editor (refazer PhysicsAsset etc.).
 		if (Target.bBuildEditor)
 		{
-			PrivateDependencyModuleNames.AddRange(new string[] { "UnrealEd" });
+			PrivateDependencyModuleNames.AddRange(new string[] { "UnrealEd", "AssetRegistry" });
 		}
 	}
 }
