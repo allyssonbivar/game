@@ -161,6 +161,7 @@ Todas começam e terminam na guarda. Golpes aceleram até o impacto (ease-in) e 
   - `Multiplayer_Servidor.bat` — abre o jogo como servidor (você joga junto). Porta **7777 UDP**.
   - `Multiplayer_Cliente.bat [IP]` — entra no servidor (sem IP = o próprio PC, 127.0.0.1). Em outro PC: `Multiplayer_Cliente.bat 192.168.x.x` e liberar a porta 7777 UDP no firewall do servidor.
   - `Multiplayer_2Janelas.bat` — servidor + cliente no mesmo PC.
+  - **Desde 2026-11-26 os atalhos abrem o mapa `Teste_Terreno` (terreno + grama)**, sem `-EAWCampo` (o chão plano cobriria a grama). Com terreno no mapa o bot (B) nasce a 35 m, como no campo.
 - No editor: Play ▸ ⋮ ▸ *Number of Players* = 2, *Net Mode* = **Play As Listen Server**.
 - Teste: o cliente entrou ("Join succeeded"), carregou os dois soldados e recebeu mosquete + sabre.
 

@@ -22,6 +22,7 @@
 #include "Camera/CameraComponent.h"
 #include "GameFramework/PlayerStart.h"
 #include "Tools/EAWBench.h"
+#include "LandscapeProxy.h"
 
 AEAWGameMode::AEAWGameMode()
 {
@@ -375,7 +376,7 @@ AEAWCharacter* AEAWGameMode::SpawnBotNear(APawn* Near)
 	// Com o campo de teste (-EAWCampo) o bot nasce longe (35 m) e vem andando, atira e depois luta; sem o campo o chao acaba
 	// a ~5 m, entao nasce a 3 m. -EAWBotDist=N escolhe a distancia. Varios bots (tecla B): espalhados de lado.
 	bool bField = false;
-	for (TActorIterator<AActor> It(GetWorld()); It; ++It) { if (It->ActorHasTag(TEXT("EAWCampo"))) { bField = true; break; } }
+	for (TActorIterator<AActor> It(GetWorld()); It; ++It) { if (It->ActorHasTag(TEXT("EAWCampo")) || It->IsA<ALandscapeProxy>()) { bField = true; break; } }   // terreno (Teste_Terreno) conta como campo
 	float Dist = bField ? 3500.f : 300.f;
 	FParse::Value(FCommandLine::Get(), TEXT("EAWBotDist="), Dist);
 	static int32 BotIndex = 0;
