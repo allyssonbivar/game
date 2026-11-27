@@ -41,3 +41,7 @@ Referência: [[Mosquetes e pistolas - dados físicos]].
 - [ ] Velocidade de cada arma dentro da faixa histórica (Brown Bess 213–457 m/s); hoje o mosquete usa 420 m/s.
 - [ ] Bala por material: madeira atravessa, pedra ricocheteia, metal desvia, água freia; efeitos de lascas e poeira.
 - [ ] **Tabela única de armas** (canhões, mosquetes, pistolas, rifles; britânicas e francesas) num só lugar.
+
+## Golpes um pouco mais rápidos (decisão do usuário, 2026-11-27)
+- [ ] Encurtar os tempos do combate corpo a corpo **um pouco** (sugestão do Claude: ~15%). Sabre hoje → sugerido: preparação 0,45 → **0,38 s**, golpe 0,30 → **0,26 s**, recuperação 0,55 → **0,47 s**; faca, machado e baioneta na mesma proporção. As animações já se ajustam ao tempo do código.
+- [ ] Depois: conferir o golpe especial (`-EAWAutoEspecial`, 150/160) e os combos, que não podem mudar ([[Combinados]]).

@@ -50,3 +50,7 @@ atualizado: 2026-11-26
   3. **Impacto distante:** susto, poeira, som e efeito de pressão.
 - **Física e dano da bala:** [[Canhão - dados físicos]] (Gribeauval 12 lb). Amputação **só por colisão real** com o membro. Balística, dano e gore em sistemas separados.
 - O Claude propôs melhorias (item 4 do pedido) em [[Próximos passos]] → "Canhão"; **são sugestões, o usuário ainda decide**.
+
+## Velocidade dos golpes e escudo (decisão do usuário, 2026-11-27)
+- **Escudo não entra** no jogo (confirmado de novo depois da especificação de combate).
+- Os golpes ficam **só um pouco mais rápidos** que hoje — **não** iguais aos da [[Referência - rig, locomoção e combate (especificação)]] (lá a preparação é 133–233 ms; a nossa é 0,45 s). O peso do golpe continua.

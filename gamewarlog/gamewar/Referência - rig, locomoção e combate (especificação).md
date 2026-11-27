@@ -96,8 +96,8 @@ Comparação com o que já temos: seção final "Notas do Claude". Ver também [
 ## Notas do Claude — comparação com o Empires at War (nada mudado)
 - **Já batem:** hit-stop 0,07 s / 0,09 s no parry (dentro de 67–133 ms); camadas pernas × tronco (nossa divisão é em `spine_01`, a spec usa `Spine_02`); passinhos de lado ao girar parado; física temporária no tronco ao levar golpe (~0,35 s); desmembramento por esconder osso + peça com física + sangue no coto; Physics Asset de 18 corpos com limites.
 - **Diferenças para o usuário decidir:**
-  - **Tempos:** nosso sabre é bem mais lento — preparação **0,45 s**, golpe 0,30 s, recuperação 0,55 s (estilo Chivalry, "peso"). A spec é de jogo de ação rápido (133–233 ms). Não mudar sem decisão.
-  - **Sem escudo** no jogo ([[Combinados]]): o "rebote" vale para golpe bloqueado por arma (já temos `AS_Sabre_Bloqueado`).
+  - **Tempos:** nosso sabre é bem mais lento — preparação **0,45 s**, golpe 0,30 s, recuperação 0,55 s (estilo Chivalry, "peso"). A spec é de jogo de ação rápido (133–233 ms). **Decisão (2026-11-27): só um pouco mais rápido que hoje, não igual à spec.**
+  - **Sem escudo** no jogo — confirmado pelo usuário em 2026-11-27 ([[Combinados]]): o "rebote" vale para golpe bloqueado por arma (já temos `AS_Sabre_Bloqueado`).
   - **Desmembrar por velocidade e ângulo** (850 cm/s, ±35°) seria melhor que o nosso (corta no golpe que derruba, pela região). Antebraço não existe ainda no nosso corte.
   - **Ossos de torção:** o Y Bot não tem; hoje o antebraço leva 50% da torção da mão por restrição. Entram junto com as mãos novas (prioridade 2).
   - **Giro parado:** nossos pés viram depois de 70°; a spec usa 45°/s.
