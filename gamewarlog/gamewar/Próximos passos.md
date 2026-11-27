@@ -42,6 +42,17 @@ Referência: [[Mosquetes e pistolas - dados físicos]].
 - [ ] Bala por material: madeira atravessa, pedra ricocheteia, metal desvia, água freia; efeitos de lascas e poeira.
 - [ ] **Tabela única de armas** (canhões, mosquetes, pistolas, rifles; britânicas e francesas) num só lugar.
 
-## Golpes um pouco mais rápidos (decisão do usuário, 2026-11-27)
-- [ ] Encurtar os tempos do combate corpo a corpo **um pouco** (sugestão do Claude: ~15%). Sabre hoje → sugerido: preparação 0,45 → **0,38 s**, golpe 0,30 → **0,26 s**, recuperação 0,55 → **0,47 s**; faca, machado e baioneta na mesma proporção. As animações já se ajustam ao tempo do código.
-- [ ] Depois: conferir o golpe especial (`-EAWAutoEspecial`, 150/160) e os combos, que não podem mudar ([[Combinados]]).
+## Golpes um pouco mais rápidos (decisão do usuário, 2026-11-27) — **só documentado, fazer depois**
+- [ ] Encurtar os tempos do combate corpo a corpo **um pouco** (~15%). Sabre: preparação 0,45 → **0,38 s**, golpe 0,30 → **0,26 s**, recuperação 0,55 → **0,47 s**; faca, machado, baioneta, combos e contra-ataque na mesma proporção. **O golpe especial não muda.**
+- **Como fazer (já testado que compila, depois desfeito a pedido do usuário):**
+  - `Combat/MeleeTypes.h`, em `FMeleeWeaponConfig`: `UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Tempo") float AttackTimeScale = 0.85f;`
+  - `Combat/MeleeCombatComponent.cpp`, no começo de `EnterState`: se o estado for `Windup`, `Release` ou `Recovery` **e** a direção não for `Special` → `Duration *= GetConfig().AttackTimeScale;`
+  - Um lugar só: vale para todas as armas, combos e contra-ataque; parry, bloqueio, atordoado e o especial ficam iguais. As animações já se ajustam ao tempo do código.
+- [ ] Depois de aplicar: conferir o golpe especial (`-EAWAutoEspecial`, 150/160) e os combos (bug #70), e um duelo `-EAWDuelo`.
+
+## Inercialização com Animation Blueprint (ideia, 2026-11-27) — **só documentado**
+Pergunta do usuário: usar AnimBP para ter a inercialização do Unreal ("ficar mais perfeito"). Opinião do Claude:
+- **O que ganha:** a inercialização (nó *Inertialization* do 4.27) troca de uma animação para outra continuando o movimento que o corpo já tinha, sem o "salto" e sem misturar as duas por 0,1 s. Melhora: golpe que vira defesa, levar golpe correndo, arrancar/frear, finta. É o que a [[Referência - rig, locomoção e combate (especificação)]] recomenda.
+- **O que custa:** o nosso animador é todo em C++ (`EAWAnimInstance`: camadas, giro do corpo, agachado, 1ª pessoa, mosquete preso ao quadril). No 4.27 o nó só funciona dentro de um AnimBP (e o pedido de inercialização sai do grafo/C++ por `RequestInertialization`). Passar tudo para AnimBP é trabalho grande e arrisca quebrar o que já está bom.
+- **Sugestão:** caminho do meio — criar um **AnimBP fino** cujo pai é o `EAWAnimInstance` (toda a lógica continua em C++) com só o grafo final: pose do C++ → nó *Inertialization* → saída; o C++ pede a inercialização nas trocas de estado (com ~0,15–0,2 s). Testar primeiro só nos golpes do sabre e comparar em vídeo com o atual. Se não valer, volta sem perda.
+- Fazer **depois** das prioridades 1–3 (ou junto da 3, "movimento não robótico"). O usuário decide.
