@@ -22,8 +22,9 @@ atualizado: 2026-11-26
 - [[Holdfast - vídeo 1]] — mortes (ragdoll), câmera da morte, corpos, mosquete, classes
 - [[Canhão - dados físicos]] — Gribeauval de 12 libras: bala, física, dano, valores no Unreal
 - [[Canhão britânico - dados físicos]] — britânicos de 6, 9 e 12 libras (Blomefield)
+- [[Mosquetes e pistolas - dados físicos]] — Brown Bess, Charleville 1777, pistolas britânica e francesa
 
 ## Sessões
 - [[2026-11-24]] — REA, Ghidra, protótipo de combate no Unreal, personagem e primeiras animações do sabre
 - [[2026-11-26]] — mosquete fora da coxa nas animações (aparo, chute, coronhada, recarga) e na guarda da baioneta andando/agachado; mapa com terreno e grama e o peso medido
-- [[2026-11-27]] — documentado: cabeça que esfacela (especial, golpe forte, canhão) e chapéus separados; efeitos do canhão (direto, próximo, distante) e dados físicos dos canhões (francês e britânico)
+- [[2026-11-27]] — documentado: cabeça que esfacela (especial, golpe forte, canhão) e chapéus separados; efeitos do canhão (direto, próximo, distante) e dados físicos dos canhões e das armas de fogo portáteis

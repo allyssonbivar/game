@@ -32,3 +32,12 @@ Base do usuário: só cabeça → esfacela; corpo direto → 1) direto: desmembr
 - **Opção do jogador:** `-EAWSemSangue` troca desmembramento/esfacelamento por queda simples.
 - **Teste:** modo `-EAWTesteCanhao` (tiro em linha nos bots parados) para conferir os 3 níveis.
 - **Depende de:** canhão no jogo (peça, equipe, tiro) — ainda não existe; e da cabeça nova (esfacelar) e chapéus separados (prioridade 1).
+
+## Armas de fogo portáteis — dados históricos (2026-11-27)
+Referência: [[Mosquetes e pistolas - dados físicos]].
+- [ ] Mosquete próprio de cada nação: **Brown Bess** (GB: 35,3 g ou 32,4 g, 17,6 mm, 3 tiros/min) e **Charleville 1777** (FR: 27 g, 16,5 mm, 2–3 tiros/min). Hoje é um só para as duas.
+- [ ] Corrigir o diâmetro da bala do mosquete (17,5 mm é o calibre do cano → 16,5 mm) e a massa da bala da pistola An IX (22 g não bate com 16,5 mm).
+- [ ] Pistola britânica (13 mm, 13,34 g).
+- [ ] Velocidade de cada arma dentro da faixa histórica (Brown Bess 213–457 m/s); hoje o mosquete usa 420 m/s.
+- [ ] Bala por material: madeira atravessa, pedra ricocheteia, metal desvia, água freia; efeitos de lascas e poeira.
+- [ ] **Tabela única de armas** (canhões, mosquetes, pistolas, rifles; britânicas e francesas) num só lugar.
