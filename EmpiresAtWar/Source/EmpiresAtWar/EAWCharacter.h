@@ -41,6 +41,11 @@ public:
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "1a pessoa")
 	float FPFieldOfView = 95.f;
+	/** Campo de visao com a camera na cabeca (corpo a corpo). Com 95 a espada da guarda ficava cortada na borda direita
+	 *  (o enquadramento da referencia poe a lamina a ~47-52 graus do centro). A referencia deixa o jogador escolher 60-120.
+	 *  Teste: -EAWFovCorpo=110 */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "1a pessoa")
+	float MeleeFieldOfView = 105.f;
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
@@ -275,7 +280,7 @@ public:
 	static uint8 NacaoPorNome(const FString& Nome, uint8 Padrao);
 
 	/** Registra o golpe recebido (todas as maquinas); se o soldado caiu, tenta desmembrar. */
-	void NoteHit(EBodyRegion Region, const FVector& Location, const FVector& Dir, bool bAllowDismember = true);
+	void NoteHit(EBodyRegion Region, const FVector& Location, const FVector& Dir, bool bAllowDismember = true, bool bAllowArm = true, bool bAllowLeg = true);
 
 	// ---------- Armas ----------
 	virtual void PossessedBy(AController* NewController) override;
@@ -312,6 +317,8 @@ protected:
 	void AddCap(USceneComponent* Parent, FName Bone, const FVector& Point, const FVector& Dir, float Diameter);
 
 	bool bDismemberAllowed = true;
+	bool bArmCutAllowed = true;   // regras por arma/golpe (2026-11-30): baioneta nao corta membro; perna so sabre/machado em corte
+	bool bLegCutAllowed = true;
 	int32 WoundMarks = 0;
 
 	// ---------- Mosquete ----------
@@ -376,6 +383,27 @@ protected:
 	UPROPERTY() class UAnimSequence* AnimMChute = nullptr;   UPROPERTY() class UAnimSequence* AnimMChuteFP = nullptr;
 	/** O proximo trecho de combate vale para o corpo inteiro (pernas tambem): chute e golpe de salto. */
 	bool bSegmentFullBody = false;
+	// ---------- Animacoes de combate de todas as familias (/Game/Personagem/Combate, 2026-11-29) ----------
+	UPROPERTY() TMap<FString, class UAnimSequence*> CombatAnimCache;
+	class UAnimSequence* CombatAnim(const FString& Name, bool bFP);
+	/** Prefixo da familia da arma na mao: AS_Sabre_, AS_Faca_, AS_Machado_, AS_Mosquete_, AS_Desarmado_. */
+	FString FamilyPrefix() const;
+	/** Animacao do golpe e as marcas (fim da preparacao, fim do golpe, ultimo quadro); OutId = nome nas pontes de combo. */
+	void ChooseAttackAnim(EAttackDirection Direction, uint8 Step, class UAnimSequence*& Out, class UAnimSequence*& OutFP, FString& OutId,
+		int32& WindupEnd, int32& ReleaseEnd, int32& Last);
+	/** Toca a reacao inteira e depois volta a pose base do estado (guarda ou defesa segurada). */
+	void PlayReactionThenBase(class UAnimSequence* A, class UAnimSequence* AFP, float Duration);
+	static const TCHAR* LadoNome(uint8 Lado);
+	FTimerHandle ReactionTimer;
+	bool bReactionDone = false;
+	FString PendingAttackId;   // golpe em preparacao (ponte para a defesa)
+	uint8 AutoDodgeIndex = 0;  // teste -EAWAutoGolpe=Esquiva
+public:
+	/** Bot de teste que luta de punhos (-EAWArmaBot=Desarmado). */
+	bool bBotFists = false;
+protected:
+	FString LastAttackId;      // ultimo golpe solto (ponte de combo)
+	EMeleeState LastAnimState = EMeleeState::Idle;
 	/** Ultima defesa tocada (a defesa segurada e a volta a guarda usam a mesma, sem trocar de pose no meio). */
 	UPROPERTY() class UAnimSequence* LastParryAnim = nullptr;
 	UPROPERTY() class UAnimSequence* LastParryAnimFP = nullptr;
@@ -404,7 +432,29 @@ protected:
 	void UpdateBodyTurn(float DeltaSeconds);
 	bool bTurnInPlace = false;
 	FRotator PrevControlRot = FRotator::ZeroRotator;
+	// Especial da faca: por 0,25 s o soldado e conduzido ate o alvo ficar na frente da ponta (a lamina e curta demais
+	// para uma investida so prevista: a 200-280 cm a janela de acerto era de poucos centimetros).
+	TWeakObjectPtr<AEAWCharacter> SpecialGuideTarget;
+	float SpecialGuideTime = 0.f;
+	void UpdateSpecialGuide(float Dt);
 	FRotator ViewLag = FRotator::ZeroRotator;   // arma atrasa o giro da camera (~1-2 graus a 100 graus/s)
+	// ---------- 1a pessoa com a camera na cabeca (decisao do usuario, 2026-11-29) ----------
+	// As animacoes de 1a pessoa feitas pelo sintetizador sao pensadas para uma camera nos olhos que acompanha a cabeca
+	// (como a referencia: sem rolar). A camera continua presa a mira; quem se move e o corpo de 1a pessoa, para o olho
+	// da animacao cair na camera e a direcao da cabeca virar a direcao da mira.
+	bool UsesHeadCamera() const;
+	void UpdateHeadCamera(float Dt);
+	FTransform HeadRefCS = FTransform::Identity;   // cabeca na pose de repouso (espaco do componente)
+	bool bHeadRefReady = false;
+	FTransform HeadCamSmoothed = FTransform::Identity;
+	bool bHeadCamStarted = false;
+	/** Olho direito na pose de repouso, espaco do componente (Blender EYE_REST convertido: x, -y, z em cm). */
+	FVector EyeRestCS = FVector(-3.2f, 9.0f, 169.0f);
+	/** Quanto da cabeca a camera segue (1 = como a referencia). -EAWCamCabeca=0.6 para testar menos. */
+	float HeadCamAmount = 1.f;
+	/** Camera a frente do olho (cm), como a 1a pessoa da referencia: os ombros ficam atras da camera e o braco passa por
+	 *  baixo e por tras da tela (a manga nao tapa a visao). Mesmo valor do sintetizador (FP_CAM_FRENTE = 0,0772 m). */
+	float HeadCamForward = 7.72f;
 	FRotator CamBob = FRotator::ZeroRotator;    // balanco do passo e inclinacao de lado
 	FVector ViewBob = FVector::ZeroVector;
 	float BobPhase = 0.f;
@@ -418,6 +468,9 @@ protected:
 	void InputToggleMelee();
 	void InputWeapon1();
 	void InputWeapon2();
+	/** 3 = desarmado (punhos); Alt = esquiva para o lado do movimento (sem movimento: para tras). */
+	void InputWeapon3();
+	void InputDodge();
 	UFUNCTION(Server, Reliable) void ServerEquip(EEAWWeapon NewWeapon);
 
 	// ---------- Duas armas: 1 de fogo (mosquete/pistola) + 1 de corpo a corpo (sabre/faca/machado) ----------
@@ -426,7 +479,16 @@ protected:
 	/** Troca "desce/sobe" em 1a pessoa (~0,4 s, como no Chivalry); bloqueia golpes ate a arma subir. */
 	float SwitchDip = 0.f;
 	EEAWWeapon LastShownWeapon = EEAWWeapon::Sabre;
-	bool IsSwitching() const { return SwitchDip > 0.25f; }
+	bool IsSwitching() const;
+	// ---------- Troca de arma como a referencia (equipdown / equipup): guarda a arma atual, troca, saca a nova ----------
+	UPROPERTY(ReplicatedUsing = OnRep_SwitchPending) bool bSwitchPending = false;
+	UPROPERTY(Replicated) EEAWWeapon PendingWeapon = EEAWWeapon::Sabre;
+	UFUNCTION() void OnRep_SwitchPending();
+	void PlaySwitchAnim(bool bPutAway);
+	FTimerHandle SwitchTimer;
+	float SwitchBusyUntil = 0.f;
+	// ---------- Correndo (sprint) em guarda: a pose de corrida da referencia no lugar da guarda ----------
+	bool bRunPose = false;
 
 	// ---------- Pegar arma do chao: segurar F por 3 s ----------
 	void InputInteractPressed();
@@ -451,6 +513,9 @@ public:
 	EEAWWeapon GetSecondaryWeapon() const { return SecondaryWeapon; }
 	/** Teste (-EAWAutoPegar): como se apertasse F. */
 	void TestStartPickup() { InputInteractPressed(); }
+	/** Vitrine de animacoes (-EAWVitrine=): poe a arma da familia (Sabre, Faca, Machado, Mosquete; Desarmado esconde a arma)
+	 *  e mostra a pose da animacao parada no tempo Time, corpo inteiro. */
+	void VitrinePose(class UAnimSequence* Anim, float Time, const FString& Familia);
 	/** Arma branca, ou mosquete com baioneta (X): clique = golpes (e o especial). */
 	bool IsMeleeMode() const { return UsesMeleeInput(); }
 protected:

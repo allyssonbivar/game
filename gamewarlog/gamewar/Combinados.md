@@ -5,7 +5,7 @@ atualizado: 2026-11-26
 # Combinados
 
 - **Chivalry 2 só como estudo**: tempos, estrutura, técnica, vídeo do jogo como referência.
-  Nada de copiar curvas, retargetar animações ou usar assets deles. Nossas animações são feitas do zero.
+  Nada de usar assets deles (arquivos, malhas, texturas) nem retargetar animações. **Atualizado em 2026-11-29:** os dados das curvas podem ser usados (ver "Dados das curvas" abaixo).
 - **Animações primeiro no Blender**, com **uma ida ao Unreal** depois do conjunto de teste do sabre
   (guarda, corte, parry, golpe bloqueado) para validar escala, 1ª pessoa e tempos. Depois o resto no Blender.
 - **Economizar tokens**: uma sessão por assunto, logs filtrados, poucas capturas de tela.
@@ -55,5 +55,29 @@ atualizado: 2026-11-26
 - **Escudo não entra** no jogo (confirmado de novo depois da especificação de combate).
 - Os golpes ficam **só um pouco mais rápidos** que hoje — **não** iguais aos da [[Referência - rig, locomoção e combate (especificação)]] (lá a preparação é 133–233 ms; a nossa é 0,45 s). O peso do golpe continua.
 
+## Nomes próprios, nunca os das referências (decisão do usuário, 2026-11-28)
+- **Não usar os mesmos nomes das referências** (Chivalry, Holdfast etc.) em nada do jogo: arquivos, assets, ossos, classes, variáveis, materiais, sockets, animações, classes de soldado.
+- Nomes do jogo seguem o nosso padrão (`SK_Soldado`, `EAW...`, nomes em português). Nomes das referências só aparecem nas notas de estudo, para dizer de onde veio a informação.
+
 ## Priorização (decisão do usuário, 2026-11-27)
 - O usuário deixou **o Claude decidir a ordem** das tarefas. A ordem está em [[Próximos passos]] → "Ordem geral". O usuário pode mudar quando quiser.
+
+## Consultar a referência sempre (pedido do usuário, 2026-11-29)
+- **Sempre consultar a referência** antes de decidir: dedos, movimentos, física, proporções, tempos, quedas, desmembramento. Ela é o guia de valores.
+- **Posições e proporções:** usar a referência como medida (ver [[Próximos passos]] → rigs, decisão de deixar como a referência).
+- **Dados das curvas (decisão do usuário, 2026-11-29):** pode **pegar os dados das curvas** da referência (valores, tempos, forma do movimento, ângulos das juntas) e **criar a nossa versão** com o nosso rig e o nosso gerador.
+- **Não copiar e colar:** nada de arquivos, nomes, variáveis ou funções da referência. Tudo é recriado com nomes nossos (`AS_<Arma>_<Golpe>`, ossos `nome_lado`, funções em português).
+
+## Câmera de 1ª pessoa no corpo a corpo segue a cabeça (decisão do usuário, 2026-11-29)
+- Como a referência: a câmera fica nos olhos da animação e olha para onde a cabeça olha, **sem rolar** (horizonte reto), com uma suavização de ~50 ms.
+- Implementado no jogo por inversão: a câmera continua presa à mira, e quem se move é o corpo de 1ª pessoa (`AEAWCharacter::UpdateHeadCamera`). A mira do jogador não muda.
+- Vale para as famílias feitas pelo sintetizador (hoje: faca). As outras seguem com os braços antigos até serem refeitas.
+
+## Comparação com a referência: só movimento (2026-11-29)
+- Ao comparar com o jogo da referência (imagens, vídeo), comparar **movimento, tempo, enquadramento e física**. A arte dela (luvas, material da espada, cenário) é particular do jogo da referência e **não entra** na comparação nem no nosso jogo. A nossa arte é napoleônica e própria (armas de `C:\gameteste`).
+
+- **Ideias novas que o usuário manda (documentos, PDFs, sugestões): só documentar no cofre, não implementar** até ele pedir (2026-11-30: replay de morte, reação a explosão, bala de canhão, granadas).
+- **Uniformes congelados (decisão do usuário, 2026-11-30):** ficam só os 2 que existem (FR e GB), sem trabalho novo neles até animações, física e combate ficarem prontos. Servem de teste visual (manga, coxa, abas). O gerador continua refazendo os dois sozinho quando o esqueleto muda.
+  - Depois do combate pronto: **uniforme modular** — um corpo base (mesmo esqueleto e animações) + peças trocáveis (casaca, chapéu/barretina, correame, mochila) + cor e detalhes pela textura. Só então outros países ("escolher peças e cores", sem mexer nas animações).
+- **Golpe especial congelado (decisão do usuário, 2026-11-30):** sem especial, como a referência (ela não tem). No código fica comentado: `MeleeTypes.h`, linha `Attacks.Add(EAttackDirection::Special, Special)` — descomentar para voltar. Todo o resto (carga, condução da faca, efeitos, animações `AS_*_Especial`) continua no projeto.
+- **Corte de membro (decisão do usuário, 2026-11-30):** perna só com sabre e machado em golpe de corte; baioneta golpeia do tronco para cima (tronco, garganta, cabeça) e não arranca membro; faca não corta perna.

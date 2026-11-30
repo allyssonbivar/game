@@ -23,6 +23,8 @@
 #include "GameFramework/PlayerStart.h"
 #include "Tools/EAWBench.h"
 #include "LandscapeProxy.h"
+#include "AssetRegistryModule.h"
+#include "Animation/AnimSequence.h"
 
 AEAWGameMode::AEAWGameMode()
 {
@@ -134,6 +136,12 @@ void AEAWGameMode::HandleStartingNewPlayer_Implementation(APlayerController* New
 		GetWorld()->SpawnActor<AEAWBench>();
 	}
 
+	FString Vitrine;
+	if (FParse::Value(Cmd, TEXT("EAWVitrine="), Vitrine, false))
+	{
+		SetupVitrine(NewPlayer, Vitrine);   // sem pawn para o jogador
+		return;
+	}
 	if (bDuel)
 	{
 		SetupDuel(NewPlayer);   // sem pawn para o jogador
@@ -391,4 +399,77 @@ AEAWCharacter* AEAWGameMode::SpawnBotNear(APawn* Near)
 	AEAWCharacter* Bot = SpawnSoldier(Location, Rotation, NacaoDoBot());
 	ConfigureBot(Bot);
 	return Bot;
+}
+
+void AEAWGameMode::SetupVitrine(APlayerController* Viewer, const FString& Filtro)
+{
+	TArray<FString> Filtros;
+	Filtro.ParseIntoArray(Filtros, TEXT(","), true);
+	FAssetRegistryModule& AR = FModuleManager::LoadModuleChecked<FAssetRegistryModule>("AssetRegistry");
+	TArray<FAssetData> Assets;
+	AR.Get().ScanPathsSynchronous({ TEXT("/Game/Personagem/Combate") }, true);   // no -game do editor a varredura e assincrona
+	AR.Get().GetAssetsByPath(FName(TEXT("/Game/Personagem/Combate")), Assets, false);
+	// "=Nome" no filtro: animacao antiga de /Game/Personagem com esse nome exato (para comparar).
+	for (const FString& F : Filtros)
+	{
+		if (F.StartsWith(TEXT("=")))
+		{
+			if (UAnimSequence* Old = LoadObject<UAnimSequence>(nullptr, *FString::Printf(TEXT("/Game/Personagem/%s.%s"), *F.Mid(1), *F.Mid(1)))) VitrineAnims.Add(Old);
+		}
+	}
+	Assets.Sort([](const FAssetData& A, const FAssetData& B) { return A.AssetName.LexicalLess(B.AssetName); });
+	for (const FAssetData& A : Assets)
+	{
+		const FString N = A.AssetName.ToString();
+		bool bOk = Filtros.Num() == 0;
+		for (const FString& F : Filtros) bOk |= !F.StartsWith(TEXT("=")) && N.Contains(F);
+		bool bPontes = false;
+		for (const FString& F : Filtros) bPontes |= F.Contains(TEXT("Combo")) || F.Contains(TEXT("ParaDefesa"));
+		if (!bOk || N.EndsWith(TEXT("_FP")) || (!bPontes && (N.Contains(TEXT("Combo_")) || N.Contains(TEXT("ParaDefesa"))))) continue;
+		if (UAnimSequence* S = Cast<UAnimSequence>(A.GetAsset())) VitrineAnims.Add(S);
+	}
+	AActor* Start = FindPlayerStart(Viewer);
+	const FVector Center = Start ? Start->GetActorLocation() : FVector(0.f, 0.f, 100.f);
+	VitrineSoldier = SpawnSoldier(Center, FRotator::ZeroRotator, NacaoDoJogador(0));
+	// Camera de frente e um pouco de lado (3/4), na altura do peito.
+	const FVector CamLoc = Center + FVector(280.f, -180.f, 25.f);
+	if (ACameraActor* Cam = GetWorld()->SpawnActor<ACameraActor>(CamLoc, (Center + FVector(0.f, 0.f, 5.f) - CamLoc).Rotation()))
+	{
+		Cam->GetCameraComponent()->SetFieldOfView(60.f);
+		if (Viewer) Viewer->SetViewTarget(Cam);
+	}
+	UE_LOG(LogEAWCombat, Log, TEXT("Vitrine: %d animacoes (%s)"), VitrineAnims.Num(), *Filtro);
+	GetWorldTimerManager().SetTimer(VitrineTimer, this, &AEAWGameMode::VitrineStep, 0.35f, true, 1.5f);
+}
+
+void AEAWGameMode::VitrineStep()
+{
+	AEAWCharacter* S = VitrineSoldier.Get();
+	if (!S || VitrineIndex >= VitrineAnims.Num())
+	{
+		GetWorldTimerManager().ClearTimer(VitrineTimer);
+		FPlatformMisc::RequestExit(false);
+		return;
+	}
+	UAnimSequence* A = VitrineAnims[VitrineIndex];
+	if (!bVitrineShot)
+	{
+		// Pose no "impacto": golpe ~48% do tempo, correndo ~38%, defesas e reacoes ~30%, esquiva ~40%, pontes no meio.
+		const FString N = A->GetName();
+		TArray<FString> Partes;
+		N.ParseIntoArray(Partes, TEXT("_"), true);
+		const FString Fam = Partes.Num() > 1 ? Partes[1] : FString(TEXT("Sabre"));
+		const float Frac = (N.Contains(TEXT("Defesa_")) || N.Contains(TEXT("Reacao")) || N.Contains(TEXT("Atordoado")) || N.Contains(TEXT("Desvio"))) ? 0.3f
+			: N.Contains(TEXT("Esquiva")) ? 0.4f : N.Contains(TEXT("Correndo")) ? 0.38f
+			: (N.Contains(TEXT("Combo_")) || N.Contains(TEXT("ParaDefesa"))) ? 0.5f : 0.48f;
+		S->VitrinePose(A, A->SequenceLength * Frac, Fam);
+		bVitrineShot = true;
+	}
+	else
+	{
+		const FString File = FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("Testes"), TEXT("vitrine"), A->GetName() + TEXT(".png"));
+		FScreenshotRequest::RequestScreenshot(File, false, false);
+		bVitrineShot = false;
+		++VitrineIndex;
+	}
 }

@@ -49,6 +49,28 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Ferimento")
 	int32 MaxNonVitalWounds = 2;
 
+	// ---------- Vida como a referencia (AOCPawn: TakeDamage / RegenHealth / PauseHealthRegeneration) ----------
+	// Uma barra de vida so: o dano ja chega multiplicado pela regiao (cabeca x2, bracos x0,7...); braco e perna tiram vida
+	// mas nao matam sozinhos; o membro so cai no golpe que mata. Depois de levar dano a vida para de voltar por 4 s
+	// (valor da referencia) e entao volta aos poucos. Os valores de vida maxima e da volta sao nossos (os da referencia
+	// ficam nas classes de personagem, que nao temos).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vida")
+	bool bUseHealthPool = true;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vida")
+	float MaxHealth = 100.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vida")
+	float HealthRegenDelay = 4.f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vida")
+	float HealthRegenInterval = 0.5f;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Vida")
+	float HealthRegenAmount = 2.5f;
+
+	UFUNCTION(BlueprintPure, Category = "Vida")
+	float GetHealth() const { return Health; }
+	UFUNCTION(BlueprintPure, Category = "Vida")
+	float GetHealthFraction() const { return MaxHealth > 0.f ? Health / MaxHealth : 0.f; }
+	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
+
 	/** Multiplicador da duracao dos golpes com braco ferido. */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Penalidade")
 	float ArmWoundTimeMultiplier = 1.2f;
@@ -81,13 +103,13 @@ public:
 	int32 GetNonVitalWounds() const { return NonVitalWounds; }
 
 	UFUNCTION(BlueprintPure, Category = "Penalidade")
-	float GetAttackTimeMultiplier() const { return HasWound(EBodyRegion::Arms) ? ArmWoundTimeMultiplier : 1.f; }
+	float GetAttackTimeMultiplier() const { return bUseHealthPool ? 1.f : HasWound(EBodyRegion::Arms) ? ArmWoundTimeMultiplier : 1.f; }
 
 	UFUNCTION(BlueprintPure, Category = "Penalidade")
-	float GetMoveSpeedMultiplier() const { return HasWound(EBodyRegion::Legs) ? LegWoundSpeedMultiplier : 1.f; }
+	float GetMoveSpeedMultiplier() const { return bUseHealthPool ? 1.f : HasWound(EBodyRegion::Legs) ? LegWoundSpeedMultiplier : 1.f; }
 
 	UFUNCTION(BlueprintPure, Category = "Penalidade")
-	float GetStaminaRegenMultiplier() const { return HasWound(EBodyRegion::Torso) ? TorsoWoundStaminaRegenMultiplier : 1.f; }
+	float GetStaminaRegenMultiplier() const { return bUseHealthPool ? 1.f : HasWound(EBodyRegion::Torso) ? TorsoWoundStaminaRegenMultiplier : 1.f; }
 
 	/** Volta ao estado saudavel (teste / respawn). */
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Ferimento")
@@ -114,4 +136,9 @@ protected:
 
 	UPROPERTY(Replicated)
 	EBodyRegion LastRegion = EBodyRegion::None;
+
+	UPROPERTY(Replicated)
+	float Health = 100.f;
+	float LastDamageTime = -100.f;
+	float NextRegenTime = 0.f;
 };

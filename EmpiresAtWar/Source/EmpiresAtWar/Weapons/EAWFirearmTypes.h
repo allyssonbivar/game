@@ -12,6 +12,7 @@ enum class EEAWWeapon : uint8
 	Faca,
 	Machado,
 	Pistola,   // arma de fogo (modelo, animacoes e tiro: proxima etapa)
+	Desarmado, // sem arma: punhos (tecla 3). Nao ocupa vaga: as duas armas continuam com o soldado.
 };
 
 /** Estado do mosquete (tiro). */

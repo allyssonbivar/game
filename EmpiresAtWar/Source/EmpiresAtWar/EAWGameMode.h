@@ -62,4 +62,13 @@ private:
 	int32 ShotsLeft = 0;
 	int32 ShotIndex = 0;
 	FTimerHandle ShotTimer;
+	// -EAWVitrine=filtro1,filtro2 : sem jogador; um soldado mostra cada animacao de /Game/Personagem/Combate com um dos
+	//   filtros no nome (sem as _FP), parada no impacto, e tira uma foto de cada em Saved/Testes/vitrine/ (fecha no fim).
+	void SetupVitrine(class APlayerController* Viewer, const FString& Filtro);
+	void VitrineStep();
+	UPROPERTY() TArray<class UAnimSequence*> VitrineAnims;
+	TWeakObjectPtr<AEAWCharacter> VitrineSoldier;
+	int32 VitrineIndex = 0;
+	bool bVitrineShot = false;
+	FTimerHandle VitrineTimer;
 };

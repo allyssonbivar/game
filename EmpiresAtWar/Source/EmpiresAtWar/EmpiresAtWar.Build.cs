@@ -15,7 +15,7 @@ public class EmpiresAtWar : ModuleRules
 			"CoreUObject",
 			"Engine",
 			"InputCore",
-			"AIModule", "PhysicsCore", "Landscape", "RenderCore", "RHI"
+			"AIModule", "PhysicsCore", "Landscape", "RenderCore", "RHI", "AssetRegistry"
 		});
 
 		// Ferramentas chamadas pelos scripts do editor (refazer PhysicsAsset etc.).

@@ -41,6 +41,13 @@ struct FEAWAnimFrame
 	UAnimSequence* CrouchWalk[4] = { nullptr, nullptr, nullptr, nullptr };
 	float CrouchIdleTime = 0.f, CrouchTime = 0.f;
 	float CrouchWeight = 0.f;     // 0 em pe, 1 agachado (transicao de 0,25 s)
+	// Item 5 (2026-11-30): correr nas diagonais da frente e pulo (so pernas), pela referencia.
+	UAnimSequence* RunDiag[2] = { nullptr, nullptr };   // frente-dir, frente-esq
+	float RunFwdW = 1.f;
+	float RunDiagW[2] = { 0.f, 0.f };
+	UAnimSequence* Jump = nullptr;
+	float JumpTime = 0.f;
+	float JumpWeight = 0.f;
 };
 
 struct FEAWAnimProxy : public FAnimInstanceProxy
@@ -53,6 +60,12 @@ struct FEAWAnimProxy : public FAnimInstanceProxy
 
 	FEAWAnimFrame Data;
 	TArray<uint8> UpperMask;   // 1 = osso do tronco/bracos (spine_01 e filhos)
+
+	/** Ossos de torcao (2026-11-30): giro calculado em cima da pose final (as animacoes nao tem chave neles). */
+	void ApplyTwistBones(FCompactPose& Out);
+	int32 TwistMesh[4][3] = { { -1, -1, -1 }, { -1, -1, -1 }, { -1, -1, -1 }, { -1, -1, -1 } };   // osso de torcao, osso medido, filho (eixo)
+	float TwistPrev[4] = { 0.f, 0.f, 0.f, 0.f };   // ultimo angulo (graus) de cada um: evita o salto em +-180
+	bool bTwistInit = false;
 };
 
 /**
@@ -77,6 +90,8 @@ public:
 	/** Velocidades (cm/s) em que cada animacao foi feita - o passo e sincronizado com elas. */
 	float SpeedForward = 140.f, SpeedBack = 100.f, SpeedSide = 85.f, SpeedRun = 400.f;
 	float WalkCycle = 0.8f, RunCycle = 0.6f;
+	/** Animacoes da referencia: o ciclo do passo e a duracao de cada animacao (cada direcao tem a sua). */
+	bool bUseClipCycles = false;
 	/** Trote nas diagonais (frente-dir, frente-esq, tras-dir, tras-esq) e as velocidades em que foram feitas (cm/s). */
 	UAnimSequence* WalkDiag[4] = { nullptr, nullptr, nullptr, nullptr };
 	float SpeedDiagFwd = 255.f, SpeedDiagBack = 208.f;
@@ -85,6 +100,13 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Movimento") UAnimSequence* CrouchIdle = nullptr;
 	UAnimSequence* CrouchWalk[4] = { nullptr, nullptr, nullptr, nullptr };   // frente, tras, esq, dir
 	float CrouchSpeedForward = 100.f, CrouchSpeedBack = 80.f, CrouchSpeedSide = 70.f, CrouchCycle = 0.9f;
+
+	/** Correr nas diagonais da frente (frente-dir, frente-esq) e pulo: subir, no ar, preparar o pouso, pousar (pernas). */
+	UAnimSequence* RunDiag[2] = { nullptr, nullptr };
+	UAnimSequence* JumpUp = nullptr;
+	UAnimSequence* JumpAir = nullptr;
+	UAnimSequence* JumpPre = nullptr;
+	UAnimSequence* JumpLand = nullptr;
 
 	/** Correndo sem lutar, o tronco usa a corrida (sabre no ombro). Com o mosquete, nao (a arma ficaria no chao). */
 	bool bAllowUpperRun = true;
@@ -118,6 +140,8 @@ private:
 	float CrouchWeight = 0.f, CrouchPhase = 0.f, CrouchIdleTime = 0.f;
 	float PrevActorYaw = 0.f;
 	bool bHavePrevYaw = false;
+	float AirTime = 0.f, LandTime = 10.f, JumpW = 0.f, JumpWVel = 0.f;
+	bool bWasFalling = false;
 
 	float SegmentTime(const FEAWSegment& S, float Elapsed) const;
 };

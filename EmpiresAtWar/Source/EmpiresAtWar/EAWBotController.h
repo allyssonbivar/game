@@ -36,6 +36,8 @@ public:
 	/** Chance de defender cada golpe (0..1). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Bot")
 	float ParryChance = 0.55f;
+	/** Chance de esquivar (Alt) quando nao defende o golpe que vem. */
+	UPROPERTY(EditAnywhere, Category = "Bot") float DodgeChance = 0.3f;
 
 	/** Das defesas, quantas viram defesa segurada (0..1). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Bot")

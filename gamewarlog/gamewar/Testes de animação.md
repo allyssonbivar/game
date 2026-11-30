@@ -1,6 +1,6 @@
 ---
 tags: [testes, animacao]
-atualizado: 2026-11-26
+atualizado: 2026-11-28
 ---
 # Testes de animação
 
@@ -173,3 +173,31 @@ Capturas a cada 0,2–0,3 s com `-EAWDuelo`; cortes forçados com `-EAWTesteCort
 | Chute do mosquete em jogo (`-EAWBaioneta -EAWAutoGolpe=Chute -EAWCamSegue=260`) | ✔ arma na guarda diagonal durante o chute, coronha fora da coxa erguida; bot empurrado |
 | Guarda da baioneta andando/agachado × coxa (teste_colisao, FR e GB) | ✔ `GuardaBaioneta+Trote_*`/`+Agachado_*` 2–4,6 → **0,0 cm** (corpo nu 1,5–3,5 → 0,0); aparos, estocadas, coronhada, bloqueado, finta e chute 0,0; emendas com a guarda 0,0 cm (bug #87) |
 | Golpe especial depois da guarda nova | ✔ sabre 150 (`upperarm_l`), baioneta 160 (`upperarm_r`) — igual a antes (`-EAWAutoEspecial`, baioneta com `-EAWBaioneta` sem `-EAWArma`) |
+
+## Todas as animações de combate — medição no Blender (2026-11-28)
+Gerador `Modelos\animacoes\combate_completo.py`; números completos em `Modelos\animacoes\dados\relatorio.json`. Mesmos critérios de antes (pulso: torção ✔ até ~60°, dobra ✔ até 80°, ⚠ 80–100°, ✖ acima de 100°).
+| Família | Ações (3ª + 1ª) | IK mãos/pés (pior) | Torção do pulso (pior) | Dobra do pulso (pior) | 1ª pessoa fora da tela | Resultado |
+|---|---|---|---|---|---|---|
+| Sabre (novas) | 44 + 44 | 1,8 / 0 cm | 53° / 65° | 85° / 85° | nenhuma | ✔ (⚠ dobra em 30 de 88, mesmo nível das antigas) |
+| Faca | 53 + 53 | 0 / 0 cm | 66° / 67° | 85° / **108°** | nenhuma | ✔ (⚠ 4 pontes `_FP` saindo do de cima) |
+| Machado | 53 + 53 | 0,1 / 0,9 cm | 87° (1 ponte) / 71° | 85° / 85° | 2 pontes por poucos quadros | ✔ |
+| Desarmado | 66 + 66 | 0,5 / 1,0 cm | 70° / 53° | 87° / 85° | nenhuma | ✔ |
+| Mosquete (novas) | 46 + 46 | 4,8 / 6,3 cm | **179°** | **179°** | 16 de 46 | ⚠ herdado (abaixo) |
+- **Pico de velocidade no quadro do impacto** em todos os golpes (corte q20, de cima q22, estocada q17, soco/gancho q17/q20). Soco direto 7,5 m/s e gancho 6,6 m/s no punho (faixa real de soco). As velocidades da lâmina no relatório são da ponta de um sabre de referência (o osso `weapon_r_tip`), não do comprimento da faca/machado.
+- **Pontes de combo:** antes da correção o pulso dobrava até 170° no meio do caminho (bug #102); depois, nenhuma acima de 100° fora do mosquete.
+- **Mosquete:** as animações **antigas** do mosquete já têm esses números quando medidas do mesmo jeito (coronhada 179°/176°, aparos 148–169°, guarda da baioneta dobra 109°): as mãos ficam presas à arma num ângulo fixo. As novas herdam isso. Fora da tela em 1ª pessoa: as antigas também (aparos e coronhada quase inteiros), porque a câmera das armas de fogo olha reto e a arma fica baixa. Ver [[Próximos passos]].
+- **Folhas de imagem** (`Modelos\animacoes\dados\folhas\`, etapa `folha`): faca, machado, mosquete e desarmado conferidos de lado e de frente. Corrigido no caminho: guarda do desarmado com os punhos na frente dos olhos e cotovelos abertos → punhos nas maçãs do rosto e cotovelos colados.
+- **Unreal (vitrine, 2026-11-28):** `UE4Editor.exe <uproject> -game -windowed -ResX=960 -ResY=540 -EAWVitrine=Corte_Esq,DeCima,Estocada,Soco_Dir,Gancho_Esq,Empurrao,Parry,Defesa_Quebrada,Esquiva_Dir,Atordoado_Frente` → 39 fotos em `Saved\Testes\vitrine\` (+ `_folha_0/1.png`). Soldado francês com farda, cada família com a sua arma (faca, machado, mosquete, sabre; desarmado sem arma): ✔ escala, ✔ orientação, ✔ mãos nas armas, ✔ golpes e defesas legíveis. As pernas aparecem bem flexionadas: **igual às animações antigas** (comparado com `=AS_Sabre_Corte_Esq` e `=AS_Sabre_Guarda` na mesma vitrine) — é a base de combate + câmera baixa, não erro de importação.
+
+## Animações novas ligadas ao jogo — duelos de bots (2026-11-29)
+Comando base: `UE4Editor.exe <uproject> -game -windowed -EAWDuelo -EAWArmaBot=<Arma> -LogCmds="LogEAWCombat Verbose"` (conta as linhas "toca AS_...").
+| Teste | O que tocou | Resultado |
+|---|---|---|
+| Duelo de facas (40 s) | guarda, cortes, de cima, estocada, parry, finta, pontes de combo (4 tipos), cancelar→defesa, impacto alto, atordoado, esquivas | ✔ |
+| Duelo de machados | guarda, cortes, de cima, parry, reação, ponte | ✔ (duelo curto: 3 acertos derrubaram) |
+| Duelo de punhos (45 s) | guarda de boxe, jab, direto, de cima, gancho, empurrão, finta, pontes (6), cancelar→defesa, esquiva | ✔ (foto: os dois de punhos, sem arma) |
+| Duelo de baionetas | guarda, estocada, **estocada alta**, longa, reação, ponte | ✔ |
+| Duelo de sabres | cortes, estocada, parry, finta, cancelar→defesa, impacto esq., atordoado, esquivas | ✔ |
+| `-EAWAutoGolpe=Esquiva` (faca) | esquivas nas 4 direções | ✔ |
+| Golpe especial (`-EAWAutoEspecial`, sabre e `-EAWBaioneta`) | sabre 150 (`upperarm_l`), baioneta 160 (`upperarm_r`) | ✔ **igual a antes** |
+- **Ainda não visto em jogo:** `Desvio` e `Defesa_Quebrada` (dependem do tempo do parry e da stamina — os bots não chegaram lá nesses duelos), `DeCima_Esq` (o bot quase não usa clique + E), a 1ª pessoa das famílias novas (só bots nos testes).

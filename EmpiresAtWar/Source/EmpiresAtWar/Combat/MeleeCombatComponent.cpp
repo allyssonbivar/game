@@ -14,6 +14,7 @@
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
+#include "EngineUtils.h"
 
 namespace
 {
@@ -139,8 +140,11 @@ void UMeleeCombatComponent::TickComponent(float DeltaTime, ELevelTick TickType, 
 
 	if (bAuthority)
 	{
-		// Stamina volta depois de uma pausa sem gastar.
-		if (Stamina < MaxStamina && Now() - LastStaminaSpendTime >= StaminaRegenDelay)
+		// Vigor como a referencia (AOCPawn.RegenStamina/ConsumeStamina): volta so em guarda (nao golpeando, defendendo nem
+		// esquivando); qualquer gasto pausa 1,5 s; zerado, pausa 3 s.
+		const bool bAtRest = Rep.State == EMeleeState::Idle && !bOwnerSprinting;
+		const float Pause = Stamina <= 0.f ? 3.f : StaminaRegenDelay;
+		if (Stamina < MaxStamina && bAtRest && Now() - LastStaminaSpendTime >= Pause)
 		{
 			const UWoundComponent* Wounds = GetWounds();
 			const float RegenMult = Wounds ? Wounds->GetStaminaRegenMultiplier() : 1.f;
@@ -318,24 +322,15 @@ void UMeleeCombatComponent::StartComboAttack(EAttackDirection Direction, uint8 P
 	{
 		const FMeleeAttackSpec* Spec = Config.Attacks.Find(Direction);
 		Rep.ComboStep = 0;
+		ComboSameCount = 1;
 		if (Spec) { StartWindup(Direction, Spec->Windup); }
 		return;
 	}
-	// 1o clique = passo 0; 2o = passo 1 (preparacao rapida); 3o = golpe final. Depois do golpe final, recomeca.
-	const uint8 Step = PrevStep >= 2 ? 0 : PrevStep + 1;
-	EAttackDirection Dir = Direction;
-	if (Step == 2)
-	{
-		const bool bMusket = Config.WeaponName == TEXT("Mosquete");
-		if (Dir == EAttackDirection::SlashLeft || Dir == EAttackDirection::SlashRight)
-		{
-			Dir = EAttackDirection::Overhead;   // 3 cliques: golpe final de cima (mosquete: estocada longa)
-		}
-		else if (Dir == EAttackDirection::Overhead && !bMusket)
-		{
-			Dir = EAttackDirection::Stab;       // 2 cliques + E: estocada final (alcanca quem recua)
-		}
-	}
+	// Sequencia como a referencia: cada golpe encadeado e o passo seguinte (ate MaxComboCount), sem golpe final forcado.
+	const uint8 Step = PrevStep + 1;
+	const EAttackDirection Dir = Direction;
+	auto Kind = [](EAttackDirection D) { return D == EAttackDirection::SlashRight ? EAttackDirection::SlashLeft : D; };
+	ComboSameCount = Kind(Dir) == Kind(Rep.Direction) ? ComboSameCount + 1 : 1;
 	const FMeleeAttackSpec* Spec = Config.Attacks.Find(Dir);
 	if (!Spec)
 	{
@@ -343,12 +338,16 @@ void UMeleeCombatComponent::StartComboAttack(EAttackDirection Direction, uint8 P
 	}
 	Rep.ComboStep = Step;
 	float Windup = Step == 0 ? Spec->Windup : Spec->ComboWindup;
-	if (Step == 2)
+	if (Step >= 1 && ComboWindupFromAnim)
 	{
-		Windup *= Config.ComboFinisherWindupMult;
+		const float FromAnim = ComboWindupFromAnim(Dir, Step);
+		if (FromAnim > 0.f)
+		{
+			Windup = FromAnim;   // progresso da sequencia: o tempo da transicao entre os dois golpes
+		}
 	}
-	UE_LOG(LogEAWCombat, Log, TEXT("%s combo passo %d (%s)"), GetOwner() ? *GetOwner()->GetName() : TEXT("?"), Step + 1,
-		Step == 2 ? TEXT("golpe final") : Step == 1 ? TEXT("encadeado") : TEXT("novo"));
+	UE_LOG(LogEAWCombat, Log, TEXT("%s combo passo %d (mesmo golpe %dx) vigor=%.0f preparacao=%.2f s"), GetOwner() ? *GetOwner()->GetName() : TEXT("?"),
+		Step + 1, ComboSameCount, Stamina, Windup);
 	StartWindup(Dir, Windup);
 }
 
@@ -364,6 +363,27 @@ void UMeleeCombatComponent::ServerFeint_Implementation() { HandleFeint(); }
 // ---------------------------------------------------------------------------
 // Logica do servidor
 // ---------------------------------------------------------------------------
+
+bool UMeleeCombatComponent::CanChainCombo(EAttackDirection Direction) const
+{
+	const FMeleeWeaponConfig& Config = GetConfig();
+	auto Kind = [](EAttackDirection D) { return D == EAttackDirection::SlashRight ? EAttackDirection::SlashLeft : D; };
+	if (Direction == EAttackDirection::Kick || Direction == EAttackDirection::Sprint || Direction == EAttackDirection::Jump
+		|| Direction == EAttackDirection::Special)
+	{
+		return true;   // nao fazem parte da sequencia (comecam do zero)
+	}
+	if (Rep.ComboStep + 1 >= Config.MaxComboCount) return false;                                    // maximo de golpes
+	if (Kind(Direction) == Kind(Rep.Direction) && ComboSameCount >= Config.MaxIdenticalCombo) return false;   // mesmo golpe 3x
+	if (Direction == EAttackDirection::Stab && Rep.Direction == EAttackDirection::Stab) return false;  // estocada nao encadeia estocada
+	return Stamina >= Config.ComboStaminaRequired;                                                     // vigor para mais um
+}
+
+void UMeleeCombatComponent::DrainStamina(float Amount)
+{
+	Stamina = FMath::Max(0.f, Stamina - Amount);
+	LastStaminaSpendTime = Now();
+}
 
 bool UMeleeCombatComponent::SpendStamina(float Amount)
 {
@@ -395,11 +415,13 @@ void UMeleeCombatComponent::HandleAttack(EAttackDirection Direction)
 	{
 	case EMeleeState::Block:
 		Rep.ComboStep = 0;
+		ComboSameCount = 1;
 		StartWindup(Direction, Spec->Windup);
 		break;
 
 	case EMeleeState::Idle:
 		Rep.ComboStep = 0;
+		ComboSameCount = 1;
 		if (HasRiposte())
 		{
 			RiposteUntil = -1.f;
@@ -428,7 +450,15 @@ void UMeleeCombatComponent::HandleAttack(EAttackDirection Direction)
 		break;
 
 	case EMeleeState::Recovery:
-		StartComboAttack(Direction, Rep.ComboStep);
+		if (CanChainCombo(Direction))
+		{
+			StartComboAttack(Direction, Rep.ComboStep);
+		}
+		else
+		{
+			bFreshQueued = true;   // sai como golpe novo no fim da volta
+			QueuedDirection = Direction;
+		}
 		break;
 
 	default:
@@ -490,8 +520,62 @@ void UMeleeCombatComponent::StartWindup(EAttackDirection Direction, float Windup
 	EnterState(EMeleeState::Windup, Direction, WindupTime * TimeMultiplier());
 }
 
-void UMeleeCombatComponent::EnterState(EMeleeState NewState, EAttackDirection Direction, float Duration)
+uint8 UMeleeCombatComponent::SideOf(const AActor* Defender, const AActor* Attacker)
 {
+	if (!Defender || !Attacker) return EAWLado::Frente;
+	const FVector To = (Attacker->GetActorLocation() - Defender->GetActorLocation()).GetSafeNormal2D();
+	const float F = FVector::DotProduct(To, Defender->GetActorForwardVector());
+	const float R = FVector::DotProduct(To, Defender->GetActorRightVector());
+	if (FMath::Abs(F) >= FMath::Abs(R)) return F >= 0.f ? EAWLado::Frente : EAWLado::Tras;
+	return R >= 0.f ? EAWLado::Dir : EAWLado::Esq;
+}
+
+uint8 UMeleeCombatComponent::ImpactDirOf(EAttackDirection AttackDir, bool bMusketAttacker)
+{
+	// De frente um para o outro: o corte que vem da direita de quem ataca bate na esquerda de quem defende.
+	switch (AttackDir)
+	{
+	case EAttackDirection::SlashLeft:  return bMusketAttacker ? EAWLado::Estocada : EAWLado::ImpEsq;
+	case EAttackDirection::SlashRight: return bMusketAttacker ? EAWLado::Estocada : EAWLado::ImpDir;
+	case EAttackDirection::Overhead:   return bMusketAttacker ? EAWLado::Estocada : EAWLado::Alta;
+	case EAttackDirection::Stab:       return bMusketAttacker ? EAWLado::ImpDir : EAWLado::Estocada;
+	case EAttackDirection::Special:    return EAWLado::Estocada;
+	default:                           return EAWLado::Alta;   // correndo, salto
+	}
+}
+
+void UMeleeCombatComponent::RequestDodge(uint8 Dir)
+{
+	if (GetOwner() && GetOwner()->HasAuthority()) HandleDodge(Dir); else ServerDodge(Dir);
+}
+bool UMeleeCombatComponent::ServerDodge_Validate(uint8 Dir) { return Dir < 4; }
+void UMeleeCombatComponent::ServerDodge_Implementation(uint8 Dir) { HandleDodge(Dir); }
+void UMeleeCombatComponent::HandleDodge(uint8 Dir)
+{
+	const UWoundComponent* Wounds = GetWounds();
+	if ((Wounds && !Wounds->CanFight()) || Now() < DodgeReadyTime)
+	{
+		return;
+	}
+	const EMeleeState S = Rep.State;
+	if (S != EMeleeState::Idle && S != EMeleeState::Recovery && S != EMeleeState::Block && S != EMeleeState::ParryRecovery)
+	{
+		return;
+	}
+	if (!SpendStamina(DodgeStaminaCost))
+	{
+		return;
+	}
+	bComboQueued = false;
+	bBlockHeld = false;
+	DodgeReadyTime = Now() + DodgeTime + 0.35f;
+	EnterState(EMeleeState::Dodge, Rep.Direction, DodgeTime * TimeMultiplier(), EMeleeReaction::Dodge, Dir);
+}
+
+void UMeleeCombatComponent::EnterState(EMeleeState NewState, EAttackDirection Direction, float Duration, EMeleeReaction Reaction, uint8 ReactDir)
+{
+	Rep.Reaction = Reaction;
+	Rep.ReactDir = ReactDir;
 	if (NewState != EMeleeState::Windup && NewState != EMeleeState::Release && NewState != EMeleeState::Recovery)
 	{
 		Rep.ComboStep = 0;   // guarda, defesa, finta, atordoado: o combo acaba
@@ -538,26 +622,52 @@ void UMeleeCombatComponent::OnStateFinished()
 		break;
 
 	case EMeleeState::Release:
-		if (bComboQueued)
+		// Errou o golpe: perde vigor (regra da referencia). Golpes da sequencia: os normais (cortes, de cima, estocada).
+		if (HitThisSwing.Num() == 0 && (Rep.Direction == EAttackDirection::SlashLeft || Rep.Direction == EAttackDirection::SlashRight
+			|| Rep.Direction == EAttackDirection::Overhead || Rep.Direction == EAttackDirection::Stab))
+		{
+			Stamina = FMath::Max(0.f, Stamina - Config.MissStaminaPenalty);
+			LastStaminaSpendTime = Now();
+		}
+		if (bComboQueued && CanChainCombo(QueuedDirection))
 		{
 			StartComboAttack(QueuedDirection, Rep.ComboStep);
 		}
 		else
 		{
+			bFreshQueued = bComboQueued;   // clicou mas nao pode encadear: guarda para depois da volta
+			bComboQueued = false;
 			EnterState(EMeleeState::Recovery, Rep.Direction, Spec ? Spec->Recovery * Mult : 0.5f);
 		}
 		break;
 
 	case EMeleeState::Parry:
 		// Ainda segurando o botao: continua defendendo (andando devagar) ate soltar.
-		if (bBlockHeld) { EnterState(EMeleeState::Block, Rep.Direction, 0.f); }
+		if (bBlockHeld && Config.bAllowHeldBlock) { EnterState(EMeleeState::Block, Rep.Direction, 0.f); }   // referencia: nao segura
 		else { EnterState(EMeleeState::ParryRecovery, Rep.Direction, Config.ParryRecovery); }
 		break;
 
 	case EMeleeState::Recovery:
+		if (bFreshQueued)
+		{
+			bFreshQueued = false;
+			const FMeleeAttackSpec* Q = Config.Attacks.Find(QueuedDirection);
+			const UWoundComponent* W = GetWounds();
+			if (Q && (!W || W->CanFight()))
+			{
+				Rep.ComboStep = 0;
+				ComboSameCount = 1;
+				StartWindup(QueuedDirection, Q->Windup);
+				break;
+			}
+		}
+		EnterState(EMeleeState::Idle, Rep.Direction, 0.f);
+		break;
 	case EMeleeState::ParryRecovery:
 	case EMeleeState::Feint:
 	case EMeleeState::Stunned:
+	case EMeleeState::Dodge:
+		bFreshQueued = false;
 		EnterState(EMeleeState::Idle, Rep.Direction, 0.f);
 		break;
 
@@ -569,12 +679,14 @@ void UMeleeCombatComponent::OnStateFinished()
 void UMeleeCombatComponent::ForceIncapacitated()
 {
 	bComboQueued = false;
+	bFreshQueued = false;
 	EnterState(EMeleeState::Incapacitated, Rep.Direction, 0.f);
 }
 
 void UMeleeCombatComponent::ResetCombat()
 {
 	bComboQueued = false;
+	bFreshQueued = false;
 	RiposteUntil = -1.f;
 	Stamina = MaxStamina;
 	EnterState(EMeleeState::Idle, Rep.Direction, 0.f);
@@ -632,6 +744,19 @@ void UMeleeCombatComponent::TraceBlade()
 	{
 		return;
 	}
+	// Teste -EAWDiagLamina: onde esta a linha de dano (comeco e ponta) em relacao ao soldado, e onde esta o outro.
+	static const bool bDiagBlade = FParse::Param(FCommandLine::Get(), TEXT("EAWDiagLamina"));
+	if (bDiagBlade && GetOwner())
+	{
+		const FTransform OT = GetOwner()->GetActorTransform();
+		FVector Other = FVector::ZeroVector;
+		for (TActorIterator<APawn> It(GetWorld()); It; ++It) if (*It != GetOwner()) Other = OT.InverseTransformPosition(It->GetActorLocation());
+		auto B = [&](const TCHAR* N) { return AnimMesh ? OT.InverseTransformPosition(AnimMesh->GetSocketLocation(N)).ToCompactString() : FString(); };
+		UE_LOG(LogEAWCombat, Log, TEXT("DIAG lamina dir=%d estado=%d base=%s ponta=%s outro=%s pelve=%s mao=%s malha=%s giro_malha=%.0f (frente,lado,cima)"), (int32)Rep.Direction, (int32)Rep.State,
+			*OT.InverseTransformPosition(Points[0]).ToCompactString(), *OT.InverseTransformPosition(Points.Last()).ToCompactString(), *Other.ToCompactString(),
+			*B(TEXT("pelvis")), *B(TEXT("hand_r")), AnimMesh ? *OT.InverseTransformPosition(AnimMesh->GetComponentLocation()).ToCompactString() : TEXT(""),
+			AnimMesh ? (AnimMesh->GetComponentRotation() - OT.Rotator()).GetNormalized().Yaw : 0.f);
+	}
 
 	if (PrevBladePoints.Num() == Points.Num())
 	{
@@ -685,6 +810,14 @@ void UMeleeCombatComponent::ResolveHit(const FHitResult& Hit)
 	const FMeleeWeaponConfig& Config = GetConfig();
 	const FMeleeAttackSpec* Spec = Config.Attacks.Find(Rep.Direction);
 	UMeleeCombatComponent* VictimCombat = Victim->FindComponentByClass<UMeleeCombatComponent>();
+	const bool bMusketAttacker = Config.WeaponName == TEXT("Mosquete");
+
+	// Esquiva: no comeco do passo o golpe passa direto (o golpe segue e pode pegar outro).
+	if (VictimCombat && VictimCombat->Rep.State == EMeleeState::Dodge && VictimCombat->GetStateAlpha() < DodgeInvulnerableAlpha)
+	{
+		UE_LOG(LogEAWCombat, Log, TEXT("%s esquivou do golpe de %s"), *Victim->GetName(), *Owner->GetName());
+		return;
+	}
 
 	// Chute: nao fere. Atravessa a defesa (quem defende perde a guarda), gasta stamina, atordoa e empurra.
 	// Quem esta no meio do proprio golpe (Release) so e empurrado (o golpe continua: troca de golpes).
@@ -693,13 +826,14 @@ void UMeleeCombatComponent::ResolveHit(const FHitResult& Hit)
 		if (VictimCombat)
 		{
 			const EMeleeState VS = VictimCombat->Rep.State;
-			VictimCombat->Stamina = FMath::Max(0.f, VictimCombat->Stamina - 20.f);
+			VictimCombat->Stamina = FMath::Max(0.f, VictimCombat->Stamina - 10.f);   // chute: -10 de vigor (referencia)
 			VictimCombat->LastStaminaSpendTime = Now();
 			if (VS != EMeleeState::Incapacitated && VS != EMeleeState::Release)
 			{
 				VictimCombat->bComboQueued = false;
 				VictimCombat->EnterState(EMeleeState::Stunned, VictimCombat->Rep.Direction,
-					(VS == EMeleeState::Parry || VS == EMeleeState::Block) ? VictimCombat->GetConfig().StunWhenGuardBroken : 0.6f);
+					(VS == EMeleeState::Parry || VS == EMeleeState::Block) ? VictimCombat->GetConfig().StunWhenGuardBroken : 0.6f,
+					EMeleeReaction::Kicked, SideOf(Victim, Owner));
 			}
 		}
 		if (ACharacter* VictimChar = Cast<ACharacter>(Victim))
@@ -719,13 +853,15 @@ void UMeleeCombatComponent::ResolveHit(const FHitResult& Hit)
 		{
 			if (VictimCombat->SpendStamina(VictimConfig.HeldBlockStaminaCost))
 			{
+				// Continua defendendo; o estado e reenviado so para mostrar o impacto na guarda.
+				VictimCombat->EnterState(EMeleeState::Block, VictimCombat->Rep.Direction, 0.f, EMeleeReaction::BlockImpact, ImpactDirOf(Rep.Direction, bMusketAttacker));
 				EnterState(EMeleeState::Recovery, Rep.Direction, Spec ? Spec->Recovery * TimeMultiplier() : 0.5f);
 			}
 			else
 			{
-				VictimCombat->Stamina = 0.f;
+				VictimCombat->Stamina = VictimConfig.GuardBreakStaminaRefund;   // referencia: perde tudo e recupera 30
 				VictimCombat->LastStaminaSpendTime = Now();
-				VictimCombat->EnterState(EMeleeState::Stunned, VictimCombat->Rep.Direction, VictimConfig.StunWhenGuardBroken);
+				VictimCombat->EnterState(EMeleeState::Stunned, VictimCombat->Rep.Direction, VictimConfig.StunWhenGuardBroken, EMeleeReaction::GuardBroken);
 				EnterState(EMeleeState::Recovery, Rep.Direction, Spec ? Spec->Recovery * TimeMultiplier() : 0.5f);
 			}
 			UE_LOG(LogEAWCombat, Log, TEXT("%s bloqueou (defesa segurada) o golpe de %s"), *Victim->GetName(), *Owner->GetName());
@@ -743,16 +879,19 @@ void UMeleeCombatComponent::ResolveHit(const FHitResult& Hit)
 			if (VictimCombat->SpendStamina(VictimConfig.ParryBlockStaminaCost))
 			{
 				VictimCombat->RiposteUntil = Now() + VictimConfig.RiposteWindow;
-				VictimCombat->EnterState(EMeleeState::Idle, VictimCombat->Rep.Direction, 0.f);
+				// Parry no tempo certo (primeira metade da janela, ~150 ms): desvio; depois disso, impacto na guarda.
+				const bool bDeflect = VictimCombat->GetStateAlpha() <= 0.5f;
+				VictimCombat->EnterState(EMeleeState::Idle, VictimCombat->Rep.Direction, 0.f,
+					bDeflect ? EMeleeReaction::Deflect : EMeleeReaction::BlockImpact, ImpactDirOf(Rep.Direction, bMusketAttacker));
 				// O especial defendido deixa o atacante exposto por muito mais tempo.
-				EnterState(EMeleeState::Stunned, Rep.Direction, Config.StunWhenParried * (Rep.Direction == EAttackDirection::Special ? 1.8f : 1.f));
+				EnterState(EMeleeState::Stunned, Rep.Direction, Config.StunWhenParried * (Rep.Direction == EAttackDirection::Special ? 1.8f : 1.f), EMeleeReaction::Parried);
 			}
 			else
 			{
 				// Sem stamina: a guarda quebra.
-				VictimCombat->Stamina = 0.f;
+				VictimCombat->Stamina = VictimConfig.GuardBreakStaminaRefund;   // referencia: perde tudo e recupera 30
 				VictimCombat->LastStaminaSpendTime = Now();
-				VictimCombat->EnterState(EMeleeState::Stunned, VictimCombat->Rep.Direction, VictimConfig.StunWhenGuardBroken);
+				VictimCombat->EnterState(EMeleeState::Stunned, VictimCombat->Rep.Direction, VictimConfig.StunWhenGuardBroken, EMeleeReaction::GuardBroken);
 				EnterState(EMeleeState::Recovery, Rep.Direction, Spec ? Spec->Recovery * TimeMultiplier() : 0.5f);
 			}
 			MulticastImpact(Hit.ImpactPoint, EBodyRegion::None, true, Victim);
@@ -772,11 +911,18 @@ void UMeleeCombatComponent::ResolveHit(const FHitResult& Hit)
 	}
 	const float* RegionMult = Config.RegionDamageMultiplier.Find(Region);
 	float Damage = (Spec ? Spec->BaseDamage : 30.f) * (RegionMult ? *RegionMult : 1.f);
-	if (Rep.ComboStep >= 2)
-	{
-		Damage *= Config.ComboFinisherDamageMult;   // golpe final do combo
-	}
+	// (sem golpe final: a sequencia e como a da referencia)
 
+	// Colega de time (mesma nacao): metade do dano (referencia: fServerTeamDamagePercent = 0,5).
+	{
+		const AEAWCharacter* A = Cast<AEAWCharacter>(Owner); const AEAWCharacter* B = Cast<AEAWCharacter>(Victim);
+		if (A && B && A->Nacao == B->Nacao) Damage *= 0.5f;
+	}
+	// Golpe pelas costas (a vitima nao esta virada para o atacante): mais dano, regra da referencia.
+	if (!IsFacing(Victim, Owner, 90.f))
+	{
+		Damage *= Config.BackstabDamageMult;
+	}
 	const FVector HitDirection = (Hit.TraceEnd - Hit.TraceStart).GetSafeNormal();
 	AController* InstigatorController = Owner->GetInstigatorController();
 	// Golpe especial: se matar, a vitima toca a animacao de morte propria (marcada antes do dano; desmarcada se sobreviver).
@@ -800,7 +946,8 @@ void UMeleeCombatComponent::ResolveHit(const FHitResult& Hit)
 			|| VictimState == EMeleeState::Block)
 		{
 			VictimCombat->bComboQueued = false;
-			VictimCombat->EnterState(EMeleeState::Stunned, VictimCombat->Rep.Direction, Rep.Direction == EAttackDirection::Special ? 0.9f : 0.35f);
+			VictimCombat->EnterState(EMeleeState::Stunned, VictimCombat->Rep.Direction, Rep.Direction == EAttackDirection::Special ? 0.9f : 0.35f,
+				EMeleeReaction::Hit, SideOf(Victim, Owner));
 		}
 	}
 

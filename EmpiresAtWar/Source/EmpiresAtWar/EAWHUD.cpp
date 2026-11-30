@@ -2,6 +2,7 @@
 #include "EAWCharacter.h"
 #include "Effects/EAWBloodFX.h"
 #include "Combat/MeleeCombatComponent.h"
+#include "Combat/WoundComponent.h"
 #include "Weapons/EAWDroppedWeapon.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -17,6 +18,27 @@ void AEAWHUD::DrawHUD()
 		return;
 	}
 	const float W = Canvas->SizeX, H = Canvas->SizeY;
+
+	// Vida: anel pequeno no meio da tela (pedido do usuario), com a logica de vida da referencia (UWoundComponent).
+	// O vigor nao aparece (fica escondido). Cheio: anel apagado; ferido: o arco vermelho mostra o que resta.
+	if (const UWoundComponent* Wn = Soldier->GetWounds())
+	{
+		const float F = FMath::Clamp(Wn->GetHealthFraction(), 0.f, 1.f);
+		const bool bFull = F >= 0.999f;
+		const FVector2D C(W * 0.5f, H * 0.5f);
+		const float R = FMath::Max(14.f, H * 0.026f);
+		const int32 Segs = 48;
+		const float Thick = FMath::Max(2.f, H * 0.0035f);
+		for (int32 i = 0; i < Segs; ++i)
+		{
+			// comeca em cima e anda no sentido do relogio
+			const float A0 = -PI * 0.5f + 2.f * PI * i / Segs, A1 = -PI * 0.5f + 2.f * PI * (i + 1) / Segs;
+			const bool bFilled = (float)(i + 1) / Segs <= F + 0.0001f;
+			const FLinearColor Col = bFull ? FLinearColor(1.f, 1.f, 1.f, 0.10f)
+				: bFilled ? FLinearColor(0.85f, 0.08f, 0.06f, 0.85f) : FLinearColor(0.f, 0.f, 0.f, 0.35f);
+			DrawLine(C.X + R * FMath::Cos(A0), C.Y + R * FMath::Sin(A0), C.X + R * FMath::Cos(A1), C.Y + R * FMath::Sin(A1), Col, Thick);
+		}
+	}
 
 	// Tela vermelha ao levar dano.
 	const float Flash = AEAWBloodFX::IsGoreEnabled() ? Soldier->GetDamageFlash() : 0.f;
@@ -61,17 +83,17 @@ void AEAWHUD::DrawHUD()
 		}
 	}
 
-	// Combo: mostra o passo (2o golpe) e o golpe final (3o clique ou 2 cliques + E).
+	// Combo: mostra em que golpe da sequencia esta.
 	if (UMeleeCombatComponent* C = Soldier->GetCombat())
 	{
 		const EMeleeState S = C->GetState();
 		if (!C->IsCharging() && C->GetComboStep() > 0 && (S == EMeleeState::Windup || S == EMeleeState::Release))
 		{
 			UFont* Font = GEngine ? GEngine->GetMediumFont() : nullptr;
-			const FString Label = C->GetComboStep() >= 2 ? TEXT("GOLPE FINAL!") : TEXT("Combo 2");
+			const FString Label = FString::Printf(TEXT("Combo %d"), C->GetComboStep() + 1);   // sequencia como a referencia (ate 10)
 			float TW = 0.f, TH = 0.f;
 			GetTextSize(Label, TW, TH, Font, 1.2f);
-			DrawText(Label, C->GetComboStep() >= 2 ? FLinearColor(1.f, 0.4f, 0.2f) : FLinearColor(1.f, 0.92f, 0.7f),
+			DrawText(Label, FLinearColor(1.f, 0.92f, 0.7f),
 				W * 0.5f - TW * 0.5f, H * 0.66f, Font, 1.2f);
 		}
 	}

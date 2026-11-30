@@ -13,12 +13,12 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "Referências/Holdfast - vídeo 1.md",
+                "file": "Próximos passos.md",
                 "mode": "source",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "Holdfast - vídeo 1"
+              "title": "Próximos passos"
             }
           }
         ]
@@ -83,8 +83,7 @@
       }
     ],
     "direction": "horizontal",
-    "width": 300,
-    "collapsed": true
+    "width": 300
   },
   "right": {
     "id": "4a31af7b5082e885",
@@ -177,7 +176,7 @@
             "state": {
               "type": "file-properties",
               "state": {
-                "file": "Referências/Holdfast - vídeo 1.md"
+                "file": "Próximos passos.md"
               },
               "icon": "lucide-info",
               "title": "Propriedades dos arquivos"
@@ -203,30 +202,48 @@
   },
   "active": "bfa821ed79364bcb",
   "lastOpenFiles": [
-    "sedsruPW6",
-    "sedzv7JUO",
-    "sedQMeO8g",
-    "sedRt2eTU",
-    "Referência - movimento e combate (primeira fase).md",
-    "sedewLizC",
-    "sedLPYVdm",
-    "sed3JALbe",
-    "sedMFOxqM",
-    "sedSi0ZR3",
-    "sedtSR6So",
-    "sed6F0I9P",
-    "Referências/Chivalry - vídeo 2.md",
+    "Referências/imagens/teste_item7_sombra.png",
+    "Referências/imagens/teste_item5_movimento.png",
+    "Referências/Efeitos de sangue - impacto (referência visual).md",
+    "Referências/imagens/sangue/04.png",
+    "Referências/imagens/sangue/03.png",
+    "Referências/imagens/sangue/02.png",
+    "Referências/imagens/sangue/01.png",
+    "Referências/imagens/sangue",
+    "Referências/imagens/teste_baioneta_cima_baixo.png",
+    "Reação a explosão e empurrão.md",
+    "Referências/documentos/Directional_Explosion_Reaction_Knockback_System.pdf",
+    "Referências/documentos",
+    "Replay de morte cinematográfico.md",
+    "Referências/Nível gráfico - alvo.md",
+    "Referências/imagens/nivel-grafico-alvo.webp",
+    "Referências/imagens",
+    "Sessões/2026-11-30.md",
+    "Sessões/2026-11-29.md",
+    "Estado atual.md",
+    "Visão do jogo.md",
     "Testes de animação.md",
+    "Referências/Holdfast - vídeo 1.md",
+    "Referência - rig, locomoção e combate (especificação).md",
+    "Mosquetes e pistolas - dados físicos.md",
+    "Canhão britânico - dados físicos.md",
+    "Canhão britânico - dados físicos.md.tmp.14444.db30a1d90413",
+    "Canhão - dados físicos.md",
+    "Canhão - dados físicos.md.tmp.14444.7fbe13df0540",
+    "Sessões/2026-11-27.md",
+    "Sessões6-11-27.md",
+    "Sessões/sedM1TSkT",
+    "sedPIoB7V",
+    "sedcCfadB",
+    "Sessões/2026-11-26.md",
+    "sedsruPW6",
+    "Referência - movimento e combate (primeira fase).md",
+    "Referências/Chivalry - vídeo 2.md",
     "Referências/Chivalry - vídeo 1.md",
     "Sessões/2026-11-24.md",
     "Bem-vindo.md",
     "Bugs resolvidos.md",
-    "Estado atual.md",
     "Combinados.md",
-    "Visão do jogo.md",
-    "Próximos passos.md",
-    "Onde está cada coisa.md",
-    "Início.md",
-    "Referências/Holdfast - vídeo 1.md"
+    "Próximos passos.md"
   ]
 }

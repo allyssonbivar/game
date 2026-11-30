@@ -1,6 +1,6 @@
 ---
 tags: [estado]
-atualizado: 2026-11-26
+atualizado: 2026-11-28
 ---
 # Estado atual
 
@@ -339,3 +339,44 @@ No jogo as pernas vêm do trote/agachado e o tronco (com o mosquete preso ao pei
   - Leitura: a grama cheia custa **~+2 ms de GPU** (+40%) e **~+5 ms na thread do jogo** (atualização da grama em volta da câmera), e multiplica os triângulos por 4 e as chamadas de desenho de ~76 para ~2.300.
   - **Na bateria a NVIDIA trava o jogo em 30 FPS** (Battery Boost): o FPS e o "GPU" do `stat unit` ficam presos em 33 ms. Na 2ª rodada a densidade 1 passou de 33 ms e caiu para **15 FPS**. Para o FPS de verdade: rodar `Teste_Grama.bat` **com o carregador ligado**.
 - ⚠ **Fora do editor a grama só nasce com os "mapas de grama" salvos no mapa** (`ConstruirMapasGrama` no script). Mudou o material do terreno ou o terreno → rodar o script de novo.
+
+
+## Blender — corpo humano novo (2026-11-28, em andamento)
+Substitui o Y Bot ("parece robô") pelo T-pose humano do usuário. Ainda **não** está no Soldado.blend nem no Unreal.
+- Gerado por `Modelos\corpo\preparar_corpo.py` (alto → leve 10000 → bake → pesos calor). Saídas em `Modelos\corpo\dados\` (fora do Git).
+- Altura 1,8046 m; **braços esticados até os ossos** do SK_Soldado (decisão do usuário) e centrados na linha dos ossos.
+- `Corpo_Leve`: ~19,2 mil triângulos (cabeça ~5,7 mil, mãos ~4 mil). UV por partes do corpo (cabeça com 2,2× mais resolução, mãos 1,6×) e normal map 2048 `T_Corpo_N.png`.
+- Pesos: automáticos do Blender (calor) no corpo; mãos e pés copiados do Y Bot. Testado em 8 animações (sabre, mosquete, agachado): sem vértices soltos, sem dobras duras no quadril.
+- **Passo 2 (2026-11-28):** dedos separados (recorte booleano + dedos nas fileiras dos ossos), polegar girado até os ossos, olhos com globo (material `M_Olho`). Mão fecha nas armas.
+- **Pele e olhos (2026-11-28):** texturas `T_Corpo_C/N/ORM` e `T_Olho_C` geradas por script (cabelo rente, sobrancelhas, lábios, barba feita, AO); materiais `M_Corpo_Pele` e `M_Olho`.
+- **Falta:** cabeça em pedaços + chapéus separados, fardas refeitas sobre o corpo novo (`fardas_lib.BODY` ainda aponta para `Alpha_Surface`/`Alpha_Joints`), exportar e testar no Unreal (`refazer_fisica.py` depois).
+- **No jogo (2026-11-28):** fardas FR/GB refeitas sobre o corpo novo; `SK_Soldado_FR/GB` agora têm rosto, olhos, cabelo e mãos do corpo novo (materiais `M_Pele`, `M_Olho`). Testado em duelo com captura.
+
+## Todas as animações de ataque e defesa — armas brancas e desarmado (2026-11-28) ✔ medido no Blender
+Pedido do usuário: ver as referências (`referencia\ModelosAnimacoes` + relatório) e fazer **todas** as animações de ataque e defesa das armas brancas, ataques e defesas sem arma, **sem escudo e sem arco**, olhando a câmera. Estudo em [[Animações de combate - catálogo]] (só lista de movimentos, fases e tempos; poses e curvas nossas).
+- **Gerador:** `Modelos\animacoes\combate_completo.py` (Blender; não altera o `Soldado.blend`). Usa a `eaw_lib`/`eaw_rifle`/`eaw_baioneta`/`eaw_ataques` do Soldado.blend. Saída `Modelos\animacoes\dados\Combate.blend` + `relatorio.json` (fora do Git). **524 ações** = 262 em 3ª pessoa + 262 `_FP`. Gera tudo em ~6 min.
+- **Famílias:** Sabre (só o que faltava), Faca, Machado, Mosquete (baioneta), Desarmado.
+- **Por família:** guarda; ataques (`Corte_Esq`, `Corte_Dir`, `DeCima`, `DeCima_Esq` = de cima pela esquerda, versão de combo, `Estocada`, `Correndo`); `Parry`, `Bloqueado`, `Finta`; impactos na guarda `Defesa_Alta/Esq/Dir/Estocada`; `Defesa_Quebrada`; `Desvio`; `Atordoado_*` e `Reacao_*` (Frente/Tras/Esq/Dir); `Esquiva_*` (4 lados); pontes `Combo_<A>_<B>` (fim de um golpe → preparação do outro) e `<A>_ParaDefesa` (cancelar o golpe e defender).
+- **Desarmado:** `Soco_Esq` (jab), `Soco_Dir` (direto), `Gancho_Dir`, `Gancho_Esq`, `DeCima`, `DeCima_Esq`, `Correndo`, `Empurrao` (mãos abertas, quebra a guarda), guarda de boxe (punhos nas maçãs do rosto, cotovelos baixos).
+- **Mosquete (novas):** `Estocada_Alta` (no rosto), `DeCima` (pancada de cima com a arma), `Correndo` (carga de baioneta) + defesas/reações/esquivas/pontes. As antigas (estocada da cintura, longa, coronhada, aparos) continuam.
+- **Marcas de tempo iguais às do sabre** (o jogo toca por trecho): corte 15/24/41, de cima 17/27/45, estocada 13/20/35, correndo 10/18/36, empurrão 8/13/30, parry 1–10/10–20, bloqueado 1–17, finta 11–19. Peso por arma nas defesas: faca ×0,85, desarmado ×0,9, sabre ×1, mosquete ×1,2, machado ×1,3.
+- **Mãos:** `best_hand_c` (continuidade entre poses + alívio do pulso) e passe quadro a quadro (`hands_pass`). Machado: o fio fica perto da direção do golpe (modo `edge`). Punho: nós dos dedos na direção do soco (modo `fist`).
+- **1ª pessoa:** mãos sempre dentro da tela da câmera dos braços (`on_screen_pos`, 26–48 cm da lente); o tranco das reações vai só no quadril (a câmera é presa ao corpo).
+- **Unreal:** FBX `Modelos\Export\AS_Combate.fbx` (250 MB, fora do Git) → `Scripts\import_combate.py` → `/Game/Personagem/Combate` (não mexe no resto). Vitrine `-EAWVitrine=<filtros>` tira uma foto de cada animação.
+- **Ainda não ligadas aos golpes do jogo:** o código continua tocando as animações antigas; faca e machado ainda usam as do sabre. Ver [[Próximos passos]] → "Ligar as animações novas".
+
+## Animações novas de combate ligadas ao jogo (2026-11-29) ✔ testado com bots
+- **Tabela por família** em `EAWCharacter` (`CombatAnim`, `FamilyPrefix`, `ChooseAttackAnim`): carrega `/Game/Personagem/Combate/AS_<Família>_<Nome>` (+ `_FP`) na hora e guarda num cache. O sabre e o mosquete continuam usando as animações antigas onde elas existem; o **golpe especial não mudou** (sabre 150 / baioneta 160, iguais a antes).
+- **Faca e machado** agora têm guarda, golpes, parry, finta, golpe aparado e golpe correndo próprios (antes usavam os do sabre). Golpe de salto e chute continuam os do sabre.
+- **Combo pelo outro lado:** o 2º golpe de cima de um combo é o `DeCima_Esq`. Mosquete: o botão esquerdo alterna estocada da cintura e **estocada alta**; E no 2º golpe = **pancada de cima**; golpe correndo = **carga de baioneta** (`AS_Mosquete_Correndo`).
+- **Pontes:** no combo toca `Combo_<A>_<B>` na preparação (vai direto do fim de um golpe à preparação do outro); cancelar o golpe para defender toca `<A>_ParaDefesa` (só armas de uma mão e desarmado; no mosquete a defesa é escolhida pela direção).
+- **Defesas e reações** (motivo replicado no estado: `EMeleeReaction` + `ReactDir` em `FMeleeStateRep`):
+  - defesa segurada que aguenta o golpe → **impacto na guarda** (`Defesa_Alta/Esq/Dir/Estocada`, pelo tipo do golpe; no mosquete, pela defesa escolhida) e volta a segurar;
+  - parry na **primeira metade da janela** (~150 ms, como a especificação) → **Desvio**; depois disso → impacto na guarda;
+  - defendeu sem fôlego → **Defesa_Quebrada**; golpe aparado → **Bloqueado** (como antes);
+  - chute/empurrão → **Atordoado** do lado de onde veio; golpe que acerta sem derrubar → **Reacao** do lado de onde veio.
+- **Esquiva (mecânica nova):** **Alt** + direção (W/S/A/D; parado = para trás). 0,55 s, 18 de stamina, intervalo de 0,9 s; **nos primeiros 35% o golpe não pega** (a especificação fala em 30%). Pode esquivar em guarda, recuperação ou defendendo. O corpo dá um passo (`LaunchCharacter` 680 cm/s) e toca `Esquiva_<lado>`. Os bots esquivam às vezes (30% dos golpes que não defendem; nunca do especial).
+- **Desarmado (arma nova `EEAWWeapon::Desarmado`, tecla 3):** não ocupa vaga (as duas armas continuam com o soldado; 1 e 2 voltam a elas). Botão esquerdo = jab/direto alternados; E = soco de cima (2º do combo: pela esquerda); C = gancho (2º: de esquerda); V = empurrão de mãos abertas; correndo = soco correndo; **sem golpe especial**. Dano 10–16, quem acerta é o antebraço+punho do braço que soca, pouco sangue e **nunca arranca membro**.
+- **Controles novos:** `Alt` = esquiva, `3` = desarmado (`Config/DefaultInput.ini`). O usuário pode trocar.
+- **Empacotamento:** `/Game/Personagem/Combate` em `DirectoriesToAlwaysCook` (`Config/DefaultGame.ini`), porque as animações são carregadas pelo nome.
+- **Testes:** `-EAWArma=Desarmado`, `-EAWArmaBot=Desarmado`, `-EAWAutoGolpe=Esquiva`; log `-LogCmds="LogEAWCombat Verbose"` mostra cada animação tocada ("toca AS_...").

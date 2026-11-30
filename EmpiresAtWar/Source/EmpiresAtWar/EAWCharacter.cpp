@@ -10,6 +10,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Animation/AnimSequence.h"
+#include "Animation/AnimSingleNodeInstance.h"
 #include "Animation/EAWAnimInstance.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/Engine.h"
@@ -294,6 +295,28 @@ void AEAWCharacter::BeginPlay()
 	}
 	AplicarNacao();   // o GameMode ja definiu a nacao (spawn adiado); nos clientes chegou junto com o ator
 	Combat->SetWeaponPivot(WeaponPivot);
+	// Sequencia de golpes (faca, sabre, machado): a preparacao do golpe encadeado dura a ponte feita da transicao da referencia.
+	Combat->ComboWindupFromAnim = [this](EAttackDirection Dir, uint8 Step) -> float
+	{
+		if (CurrentWeapon != EEAWWeapon::Faca && CurrentWeapon != EEAWWeapon::Sabre && CurrentWeapon != EEAWWeapon::Machado)
+		{
+			return 0.f;
+		}
+		UAnimSequence* A = nullptr; UAnimSequence* AFP = nullptr; FString Id; int32 W = 0, R = 0, L = 0;
+		ChooseAttackAnim(Dir, Step, A, AFP, Id, W, R, L);
+		if (LastAttackId.IsEmpty() || Id.IsEmpty() || Id == LastAttackId)
+		{
+			return 0.f;
+		}
+		UAnimSequence* B = CombatAnim(FamilyPrefix() + FString::Printf(TEXT("Combo_%s_%s"), *LastAttackId, *Id), false);
+		if (!B) return 0.f;
+		// Regra da referencia: transicao = animacao XparaY + 0,1 s, na MESMA proporcao do 1o golpe. O 1o golpe do jogo prepara em
+		// Spec->Windup (0,45 s) contra 0,67 s da referencia; as transicoes vinham no tempo cheio dela (ate 0,80 s): o 2o golpe
+		// saia quase 2x mais lento que o 1o e a sequencia parecia travar (2026-11-30).
+		const FMeleeAttackSpec* S = Combat->GetConfig().Attacks.Find(Dir);
+		const float Escala = S ? S->Windup / 0.67f : 0.67f;
+		return (B->SequenceLength + 0.1f) * Escala;
+	};
 	Wounds->OnWounded.AddDynamic(this, &AEAWCharacter::HandleWounded);
 	Combat->OnImpact.AddDynamic(this, &AEAWCharacter::HandleImpact);
 	Firearm->OnStateChanged.AddDynamic(this, &AEAWCharacter::HandleFirearmState);
@@ -321,6 +344,35 @@ if (FParse::Param(FCommandLine::Get(), TEXT("EAWDiagBala")))	{		for (USkeletalMe
 		AnimLayers->SpeedDiagBack = WalkSpeed / FMath::Sqrt(0.5f / FMath::Square(BackSpeedScale) + 0.5f / FMath::Square(SideSpeedScale));
 		AnimLayers->CrouchWalk[0] = AnimAgachadoFrente; AnimLayers->CrouchWalk[1] = AnimAgachadoTras;
 		AnimLayers->CrouchWalk[2] = AnimAgachadoEsq; AnimLayers->CrouchWalk[3] = AnimAgachadoDir;
+		// Item 5 (2026-11-30): pernas pela referencia (andar 8 direcoes, correr com diagonais, agachado, pulo) quando importadas.
+		// Velocidades medidas no pe apoiado de cada animacao (Modelos/animacoes/dados/locomocao.json); o lado usa o valor da
+		// direita nos dois (na esquerda o pe cruza e a medida sai baixa).
+		auto L = [this](const TCHAR* N) { return CombatAnim(FString(TEXT("AS_Loco_")) + N, false); };
+		if (UAnimSequence* LF = L(TEXT("Frente")))
+		{
+			AnimLayers->WalkForward = LF; AnimLayers->WalkBack = L(TEXT("Tras"));
+			AnimLayers->WalkLeft = L(TEXT("Esq")); AnimLayers->WalkRight = L(TEXT("Dir"));
+			AnimLayers->WalkDiag[0] = L(TEXT("FrenteDir")); AnimLayers->WalkDiag[1] = L(TEXT("FrenteEsq"));
+			AnimLayers->WalkDiag[2] = L(TEXT("TrasDir")); AnimLayers->WalkDiag[3] = L(TEXT("TrasEsq"));
+			AnimLayers->SpeedForward = 319.f; AnimLayers->SpeedDiagFwd = 312.f; AnimLayers->SpeedSide = 243.f;
+			AnimLayers->SpeedBack = 216.f; AnimLayers->SpeedDiagBack = 216.f;
+			AnimLayers->bUseClipCycles = true;
+		}
+		if (UAnimSequence* LR = L(TEXT("Correr")))
+		{
+			AnimLayers->Run = LR; AnimLayers->SpeedRun = 393.f; AnimLayers->RunCycle = LR->SequenceLength;
+			AnimLayers->RunDiag[0] = L(TEXT("CorrerFrenteDir")); AnimLayers->RunDiag[1] = L(TEXT("CorrerFrenteEsq"));
+		}
+		if (UAnimSequence* LC = L(TEXT("AgachadoParado")))
+		{
+			AnimLayers->CrouchIdle = LC;
+			AnimLayers->CrouchWalk[0] = L(TEXT("AgachadoFrente")); AnimLayers->CrouchWalk[1] = L(TEXT("AgachadoTras"));
+			AnimLayers->CrouchWalk[2] = L(TEXT("AgachadoEsq")); AnimLayers->CrouchWalk[3] = L(TEXT("AgachadoDir"));
+			AnimLayers->CrouchSpeedForward = 244.f; AnimLayers->CrouchSpeedBack = 193.f; AnimLayers->CrouchSpeedSide = 187.f;
+			AnimLayers->CrouchCycle = AnimLayers->CrouchWalk[0] ? AnimLayers->CrouchWalk[0]->SequenceLength : 1.7f;
+		}
+		AnimLayers->JumpUp = L(TEXT("PuloSubir")); AnimLayers->JumpAir = L(TEXT("PuloAr"));
+		AnimLayers->JumpPre = L(TEXT("PuloPrepara")); AnimLayers->JumpLand = L(TEXT("PuloPouso"));
 	}
 	if (bAnimated)
 	{
@@ -359,12 +411,39 @@ void AEAWCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AEAWCharacter, bSprinting);
+	DOREPLIFETIME(AEAWCharacter, bSwitchPending);
+	DOREPLIFETIME(AEAWCharacter, PendingWeapon);
 	DOREPLIFETIME(AEAWCharacter, CurrentWeapon);
 	DOREPLIFETIME(AEAWCharacter, bBayonet);
 	DOREPLIFETIME(AEAWCharacter, DeathAnimKind);
 	DOREPLIFETIME(AEAWCharacter, Nacao);
 	DOREPLIFETIME(AEAWCharacter, PrimaryWeapon);
 	DOREPLIFETIME(AEAWCharacter, SecondaryWeapon);
+}
+
+void AEAWCharacter::UpdateSpecialGuide(float Dt)
+{
+	if (SpecialGuideTime <= 0.f)
+	{
+		return;
+	}
+	SpecialGuideTime -= Dt;
+	AEAWCharacter* T = SpecialGuideTarget.Get();
+	if (!T || !T->Wounds->CanFight() || SpecialGuideTime <= 0.f)
+	{
+		SpecialGuideTime = 0.f;
+		return;
+	}
+	// Onde a ponta da faca termina no especial (medido no jogo, espaco do soldado): 81 cm a frente, 40 a direita, 50 acima
+	// do centro. O alvo deve ficar 72 a frente e 34 a direita, para a ponta entrar ~10 cm no peito/ombro.
+	const FVector Fwd = GetActorForwardVector().GetSafeNormal2D();
+	const FVector Right = FVector::CrossProduct(FVector::UpVector, Fwd);
+	FVector Want = T->GetActorLocation() - Fwd * 72.f - Right * 34.f - GetActorLocation();
+	Want.Z = 0.f;
+	FVector V = Want * 30.f;   // ~33 ms para fechar a diferenca
+	V = V.GetClampedToMaxSize(1400.f);   // 14 m/s: o maximo de um bote humano
+	GetCharacterMovement()->Velocity.X = V.X;
+	GetCharacterMovement()->Velocity.Y = V.Y;
 }
 
 void AEAWCharacter::Tick(float DeltaSeconds)
@@ -374,6 +453,30 @@ void AEAWCharacter::Tick(float DeltaSeconds)
 	// Mesma rotacao de mira em todas as maquinas: o servidor rastreia a lamina com ela.
 	// Dono: rotacao do controle (a "base aim" do jogador inclui a camera - com o balanco, acumulava e a imagem tombava).
 	AimRoot->SetWorldRotation((IsLocallyControlled() && Controller) ? GetControlRotation() : GetBaseAimRotation());
+	UpdateSpecialGuide(DeltaSeconds);
+	// Correr gasta vigor (referencia: 2 por segundo) e o vigor nao volta correndo; sem vigor, para de correr.
+	if (HasAuthority())
+	{
+		const bool bRunning = bSprinting && GetVelocity().Size2D() > 250.f;
+		Combat->bOwnerSprinting = bRunning;
+		if (bRunning)
+		{
+			Combat->DrainStamina(2.f * DeltaSeconds);
+			if (Combat->GetStamina() <= 0.f) { StopSprint(); }
+		}
+	}
+	// Correndo em guarda com arma branca: troca a guarda pela pose de corrida (e volta quando para).
+	{
+		const bool bFire = IsFirearmWeapon(CurrentWeapon) && !bBayonet;
+		const bool bRun = bSprinting && GetVelocity().Size2D() > 250.f && !IsSwitching() && Wounds->CanFight()
+			&& (bFire ? Firearm->GetState() == EFirearmState::Lowered : Combat->GetState() == EMeleeState::Idle);
+		if (bRun != bRunPose && bAnimated)
+		{
+			bRunPose = bRun;
+			if (bFire) HandleFirearmState(Firearm->GetState(), Firearm->GetStage());
+			else HandleCombatState(EMeleeState::Idle, Combat->GetDirection());
+		}
+	}
 	if (bIsCrouched && IsLocallyControlled() && !CanCrouchWithWeapon() && !IsSwitching())
 	{
 		UnCrouch();   // trocou para arma branca ou baioneta (X): levanta
@@ -417,6 +520,16 @@ void AEAWCharacter::Tick(float DeltaSeconds)
 		else if (T < 12.5f) { MoveForward(1.f); Turn(60.f); }
 		else if (T < 13.3f) { MoveForward(-1.f); }
 	}
+	// Teste -EAWOlharP=P -EAWOlharG=G: camera inclinada P graus (negativo = para baixo), girando G graus/s (item 7: ver a sombra).
+	static float OlharP = 0.f, OlharG = 0.f;
+	static const bool bOlhar = FParse::Value(FCommandLine::Get(), TEXT("EAWOlharP="), OlharP);
+	static const bool bOlharG = FParse::Value(FCommandLine::Get(), TEXT("EAWOlharG="), OlharG);
+	if (bOlhar && IsLocallyControlled() && IsPlayerControlled() && Controller)
+	{
+		FRotator R = Controller->GetControlRotation();
+		R.Pitch = OlharP; R.Yaw += (bOlharG ? OlharG : 0.f) * DeltaSeconds;
+		Controller->SetControlRotation(R);
+	}
 	// Teste -EAWAutoGolpe=Chute|Salto|Correndo: o soldado do jogador repete o golpe novo (fase 2) contra o bot.
 	static FString AutoGolpe;
 	static const bool bAutoGolpe = FParse::Value(FCommandLine::Get(), TEXT("EAWAutoGolpe="), AutoGolpe);
@@ -426,6 +539,7 @@ void AEAWCharacter::Tick(float DeltaSeconds)
 		AutoWalkTime += DeltaSeconds;
 		auto Crossed = [&](float Cycle, float At) { return FMath::Fmod(Prev, Cycle) < At && FMath::Fmod(AutoWalkTime, Cycle) >= At; };
 		if (AutoGolpe == TEXT("Chute") && Crossed(2.2f, 0.2f)) { InputKick(); }
+		else if (AutoGolpe == TEXT("Esquiva") && Crossed(1.6f, 0.2f)) { Combat->RequestDodge(AutoDodgeIndex++ % 4); }
 		else if (AutoGolpe == TEXT("Combo3") || AutoGolpe == TEXT("Combo2E"))
 		{
 			// 3 cliques seguidos (golpe final de cima) ou 2 cliques + E (estocada final), a cada 4 s.
@@ -434,6 +548,53 @@ void AEAWCharacter::Tick(float DeltaSeconds)
 			{
 				if (AutoGolpe == TEXT("Combo3")) { InputSlash(); InputSlashReleased(); } else { InputOverhead(); }
 			}
+		}
+		else if (AutoGolpe == TEXT("Sequencia") || AutoGolpe == TEXT("SequenciaMista"))
+		{
+			// Sequencia longa: um clique por golpe, no golpe ativo (guarda o proximo, como o jogador faz), durante 9 s; descansa 4 s.
+			// Mista: alterna corte, de cima e estocada (pares com e sem transicao na referencia).
+			const float T = FMath::Fmod(AutoWalkTime, 13.f);
+			const EMeleeState S = Combat->GetState();
+			static EMeleeState PrevAutoState = EMeleeState::Idle;
+			// um clique por golpe, depois de 50% do golpe ativo (a fila aceita a partir de 35%)
+			static bool bClickedThisRelease = false;
+			if (S != EMeleeState::Release) bClickedThisRelease = false;
+			const bool bInRelease = S == EMeleeState::Release && !bClickedThisRelease && Combat->GetStateAlpha() >= 0.5f;
+			if (bInRelease) bClickedThisRelease = true;
+			const bool bStart = S == EMeleeState::Idle && Crossed(0.5f, 0.05f);
+			PrevAutoState = S;
+			if (T < 9.f && (bInRelease || bStart))
+			{
+				const int32 K = AutoDodgeIndex++;
+				if (AutoGolpe == TEXT("Sequencia") || K % 3 == 0) { InputSlash(); InputSlashReleased(); }
+				else if (K % 3 == 1) { InputOverhead(); }
+				else { InputStab(); }
+			}
+		}
+		else if (AutoGolpe == TEXT("Troca"))
+		{
+			// troca a cada 3 s: arma branca <-> arma de fogo (e volta)
+			if (Crossed(6.f, 0.5f)) { InputWeapon1(); }
+			if (Crossed(6.f, 3.5f)) { InputWeapon2(); }
+		}
+		else if (AutoGolpe == TEXT("Pulo"))
+		{
+			// pula parado a cada 2,5 s (item 5: pernas do pulo da referencia)
+			if (Crossed(2.5f, 0.3f)) { Jump(); }
+		}
+		else if (AutoGolpe == TEXT("CorrerDiag"))
+		{
+			// corre na diagonal frente-direita 2,5 s, para 1,5 s (item 5)
+			const float T = FMath::Fmod(AutoWalkTime, 4.f);
+			if (T < 2.5f) { if (!bSprinting) StartSprint(); MoveForward(1.f); MoveRight(1.f); }
+			else if (bSprinting) { StopSprint(); }
+		}
+		else if (AutoGolpe == TEXT("Correr"))
+		{
+			// corre para a frente 2,5 s (Shift), para 1,5 s
+			const float T = FMath::Fmod(AutoWalkTime, 4.f);
+			if (T < 2.5f) { if (!bSprinting) StartSprint(); MoveForward(1.f); }
+			else if (bSprinting) { StopSprint(); }
 		}
 		else if (AutoGolpe == TEXT("Defesa"))
 		{
@@ -563,6 +724,8 @@ void AEAWCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCompon
 	PlayerInputComponent->BindAction("ToggleMelee", IE_Pressed, this, &AEAWCharacter::InputToggleMelee);
 	PlayerInputComponent->BindAction("Weapon1", IE_Pressed, this, &AEAWCharacter::InputWeapon1);
 	PlayerInputComponent->BindAction("Weapon2", IE_Pressed, this, &AEAWCharacter::InputWeapon2);
+	PlayerInputComponent->BindAction("Weapon3", IE_Pressed, this, &AEAWCharacter::InputWeapon3);
+	PlayerInputComponent->BindAction("Dodge", IE_Pressed, this, &AEAWCharacter::InputDodge);
 	PlayerInputComponent->BindAction("Interact", IE_Pressed, this, &AEAWCharacter::InputInteractPressed);
 	PlayerInputComponent->BindAction("Interact", IE_Released, this, &AEAWCharacter::InputInteractReleased);
 	PlayerInputComponent->BindAction("Feint", IE_Pressed, this, &AEAWCharacter::InputFeint);
@@ -607,8 +770,8 @@ void AEAWCharacter::ComposeMoveInput()
 
 bool AEAWCharacter::CanCrouchWithWeapon() const
 {
-	// Decisao do usuario (2026-11-26): agachar so com armas de fogo; arma branca agachada fica para depois (estudar o Chivalry).
-	return UsingMusketFire() && Wounds->CanFight() && !IsSwitching();
+	// 2026-11-26: so armas de fogo. Item 5 (2026-11-30): a referencia agacha com todas as armas (crouchidle/crouchrun) -> todas.
+	return Wounds->CanFight() && !IsSwitching();
 }
 
 void AEAWCharacter::InputCrouch()
@@ -694,7 +857,8 @@ void AEAWCharacter::InputSlash()
 	bAttackHeld = true;
 	const EMeleeState S = Combat->GetState();
 	// Em recarga (1 minuto depois de cada especial): W + clique vira o golpe normal.
-	if (GetInputAxisValue(TEXT("MoveForward")) > 0.5f && (S == EMeleeState::Idle || S == EMeleeState::Recovery) && Combat->GetSpecialCooldownLeft() <= 0.f)
+	if (GetInputAxisValue(TEXT("MoveForward")) > 0.5f && (S == EMeleeState::Idle || S == EMeleeState::Recovery) && Combat->GetSpecialCooldownLeft() <= 0.f
+		&& Combat->HasSpecial())
 	{
 		Combat->RequestChargeStart();
 		return;
@@ -749,12 +913,90 @@ void AEAWCharacter::InputToggleMelee()
 // 1 = arma de fogo, 2 = arma de corpo a corpo (o soldado so carrega duas).
 void AEAWCharacter::InputWeapon1() { ServerEquip(PrimaryWeapon); }
 void AEAWCharacter::InputWeapon2() { ServerEquip(SecondaryWeapon); }
+void AEAWCharacter::InputWeapon3() { ServerEquip(EEAWWeapon::Desarmado); }
+void AEAWCharacter::InputDodge()
+{
+	if (!UsesMeleeInput() || IsSwitching() || GetCharacterMovement()->IsFalling())
+	{
+		return;
+	}
+	// Para o lado em que esta andando (W/S/A/D); parado, para tras.
+	const float F = GetInputAxisValue(TEXT("MoveForward")), R = GetInputAxisValue(TEXT("MoveRight"));
+	uint8 Dir = EAWLado::Tras;
+	if (FMath::Abs(R) > FMath::Abs(F) && FMath::Abs(R) > 0.3f) Dir = R > 0.f ? EAWLado::Dir : EAWLado::Esq;
+	else if (F > 0.3f) Dir = EAWLado::Frente;
+	Combat->RequestDodge(Dir);
+}
 void AEAWCharacter::ServerEquip_Implementation(EEAWWeapon NewWeapon)
 {
 	// So troca entre as duas que carrega.
-	if ((NewWeapon == PrimaryWeapon || NewWeapon == SecondaryWeapon) && NewWeapon != CurrentWeapon && Wounds->CanFight())
+	if ((NewWeapon == PrimaryWeapon || NewWeapon == SecondaryWeapon || NewWeapon == EEAWWeapon::Desarmado) && NewWeapon != CurrentWeapon && Wounds->CanFight()
+		&& !bSwitchPending)
 	{
-		EquipWeapon(NewWeapon);
+		// Como a referencia: primeiro guarda a arma atual (todos veem), e so quando ela saiu da mao troca e saca a nova.
+		UAnimSequence* PutAway = CombatAnim(FamilyPrefix() + TEXT("Guardar"), false);   // mosquete: pela lanca da referencia
+		if (!PutAway)
+		{
+			EquipWeapon(NewWeapon);   // arma de fogo / punhos: sem animacao de guardar na referencia
+			return;
+		}
+		Combat->ResetCombat();
+		PendingWeapon = NewWeapon;
+		bSwitchPending = true;
+		OnRep_SwitchPending();
+		TWeakObjectPtr<AEAWCharacter> Self(this);
+		GetWorldTimerManager().SetTimer(SwitchTimer, FTimerDelegate::CreateLambda([Self]()
+		{
+			if (Self.IsValid())
+			{
+				Self->bSwitchPending = false;
+				Self->EquipWeapon(Self->PendingWeapon);
+			}
+		}), PutAway->SequenceLength * 0.85f, false);
+	}
+}
+
+bool AEAWCharacter::IsSwitching() const
+{
+	return SwitchDip > 0.25f || bSwitchPending || (GetWorld() && GetWorld()->GetTimeSeconds() < SwitchBusyUntil);
+}
+
+void AEAWCharacter::OnRep_SwitchPending()
+{
+	if (bSwitchPending)
+	{
+		PlaySwitchAnim(true);
+	}
+}
+
+void AEAWCharacter::PlaySwitchAnim(bool bPutAway)
+{
+	const FString Name = FamilyPrefix() + (bPutAway ? TEXT("Guardar") : TEXT("Sacar"));
+	UAnimSequence* A = CombatAnim(Name, false);
+	UAnimSequence* AFP = CombatAnim(Name, true);
+	if (!A)
+	{
+		return;
+	}
+	if (bPutAway)
+	{
+		PlaySegment(A, 0.f, A->SequenceLength, A->SequenceLength, false, AFP);   // fica no fim (arma fora da mao) ate trocar
+	}
+	else if (IsFirearmWeapon(CurrentWeapon))
+	{
+		// arma de fogo: saca e devolve o controle da animacao ao sistema de tiro
+		SwitchBusyUntil = GetWorld()->GetTimeSeconds() + A->SequenceLength * 0.8f;
+		PlaySegment(A, 0.f, A->SequenceLength, A->SequenceLength, false, AFP);
+		TWeakObjectPtr<AEAWCharacter> Self(this);
+		GetWorldTimerManager().SetTimer(ReactionTimer, FTimerDelegate::CreateLambda([Self]()
+		{
+			if (Self.IsValid() && IsFirearmWeapon(Self->CurrentWeapon)) Self->HandleFirearmState(Self->Firearm->GetState(), Self->Firearm->GetStage());
+		}), A->SequenceLength, false);
+	}
+	else
+	{
+		SwitchBusyUntil = GetWorld()->GetTimeSeconds() + A->SequenceLength * 0.8f;
+		PlayReactionThenBase(A, AFP, A->SequenceLength);   // saca e volta para a guarda
 	}
 }
 void AEAWCharacter::ServerSetBayonet_Implementation(bool bNew)
@@ -971,8 +1213,16 @@ void AEAWCharacter::HandleImpact(FVector Location, EBodyRegion Region, bool bPar
 	{
 		// Borrifo na direcao do golpe (mais forte na cabeca/pescoco).
 		const bool bVital = Region == EBodyRegion::Head || Region == EBodyRegion::Neck;
-		AEAWBloodFX::Burst(GetWorld(), Location, Dir + FVector(0.f, 0.f, 0.25f), bVital ? 40 : 25, bVital ? 420.f : 330.f, Other);
-		Other->NoteHit(Region, Location, Dir);
+		const bool bFistHit = CurrentWeapon == EEAWWeapon::Desarmado;   // soco: pouco sangue e nunca arranca membro
+		AEAWBloodFX::Burst(GetWorld(), Location, Dir + FVector(0.f, 0.f, 0.25f), bFistHit ? 4 : bVital ? 40 : 25, bFistHit ? 160.f : bVital ? 420.f : 330.f, Other);
+		// Regras do corte (decisao do usuario, 2026-11-30, como a referencia):
+		// - perna: so sabre e machado, e so golpe de corte (estocada e chute nunca cortam);
+		// - baioneta: golpes do tronco para cima (tronco, garganta, cabeca) e nao arranca membro (estocada, como a referencia).
+		const EAttackDirection AtkDir = Combat->GetDirection();
+		const bool bCutWeapon = CurrentWeapon == EEAWWeapon::Sabre || CurrentWeapon == EEAWWeapon::Machado;
+		const bool bLegOk = bCutWeapon && AtkDir != EAttackDirection::Stab && AtkDir != EAttackDirection::Kick;
+		const bool bArmOk = CurrentWeapon != EEAWWeapon::Mosquete;
+		Other->NoteHit(Region, Location, Dir, !bFistHit, bArmOk, bLegOk);
 	}
 	if (Other && !Other->Wounds->CanFight())
 	{
@@ -1122,6 +1372,7 @@ void AEAWCharacter::PlaySegment(UAnimSequence* Anim, float Start, float End, flo
 		return;
 	}
 	const float Rate = Duration > KINDA_SMALL_NUMBER ? (End - Start) / Duration : 1.f;
+	UE_LOG(LogEAWCombat, Verbose, TEXT("%s toca %s [%.2f-%.2f] em %.2f s"), *GetName(), *Anim->GetName(), Start, End, Duration);
 	auto Play = [&](USkeletalMeshComponent* SkMesh, UAnimSequence* A)
 	{
 		SkMesh->PlayAnimation(A, bLoop);
@@ -1182,8 +1433,199 @@ bool AEAWCharacter::ChooseMusketParry(UAnimSequence*& OutAnim, UAnimSequence*& O
 	return true;
 }
 
+const TCHAR* AEAWCharacter::LadoNome(uint8 Lado)
+{
+	static const TCHAR* N[] = { TEXT("Frente"), TEXT("Tras"), TEXT("Esq"), TEXT("Dir") };
+	return N[Lado & 3];
+}
+
+FString AEAWCharacter::FamilyPrefix() const
+{
+	switch (CurrentWeapon)
+	{
+	case EEAWWeapon::Faca:      return TEXT("AS_Faca_");
+	case EEAWWeapon::Machado:   return TEXT("AS_Machado_");
+	case EEAWWeapon::Mosquete:  return TEXT("AS_Mosquete_");
+	case EEAWWeapon::Desarmado: return TEXT("AS_Desarmado_");
+	case EEAWWeapon::Pistola:   return TEXT("AS_Pistola_");   // antes caia no sabre (a troca tocaria o guardar do sabre)
+	default:                    return TEXT("AS_Sabre_");
+	}
+}
+
+UAnimSequence* AEAWCharacter::CombatAnim(const FString& Name, bool bFP)
+{
+	// Animacoes de combate de todas as familias (Modelos/animacoes/combate_completo.py -> /Game/Personagem/Combate).
+	const FString Key = bFP ? Name + TEXT("_FP") : Name;
+	if (UAnimSequence** Found = CombatAnimCache.Find(Key))
+	{
+		return *Found;
+	}
+	UAnimSequence* A = LoadObject<UAnimSequence>(nullptr, *FString::Printf(TEXT("/Game/Personagem/Combate/%s.%s"), *Key, *Key), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	CombatAnimCache.Add(Key, A);
+	return A;
+}
+
+void AEAWCharacter::ChooseAttackAnim(EAttackDirection Direction, uint8 Step, UAnimSequence*& Out, UAnimSequence*& OutFP, FString& OutId,
+	int32& WindupEnd, int32& ReleaseEnd, int32& Last)
+{
+	// Marcas (quadros a 30 fps) iguais em todas as familias: corte 15/24/41, de cima 17/27/45, estocada/soco 13/20/35,
+	// correndo 10/18/36, chute/empurrao 8/13/30. OutId = nome do golpe nas pontes de combo (vazio = sem ponte).
+	const FString P = FamilyPrefix();
+	auto New = [&](const TCHAR* Name, const TCHAR* Id, int32 W, int32 R, int32 L)
+	{
+		Out = CombatAnim(P + Name, false); OutFP = CombatAnim(P + Name, true); OutId = Id; WindupEnd = W; ReleaseEnd = R; Last = L;
+	};
+	// Sabre: 3a pessoa nova (sintetizador, /Game/Personagem/Combate) quando existe; a 1a pessoa continua a antiga
+	// (a referencia de 1 mao e so de 3a pessoa e a 1a pessoa feita dela ficava fora da tela).
+	auto SabreNew = [&](UAnimSequence* A, UAnimSequence* AFP, const TCHAR* Name, const TCHAR* Id, int32 W, int32 R, int32 L)
+	{
+		UAnimSequence* N = CombatAnim(P + Name, false);
+		UAnimSequence* NFP = CombatAnim(P + Name, true);   // 1a pessoa nova (camera na cabeca), quando importada
+		Out = N ? N : A; OutFP = NFP ? NFP : AFP; OutId = Id; WindupEnd = W; ReleaseEnd = R; Last = L;
+	};
+	auto Old = [&](UAnimSequence* A, UAnimSequence* AFP, const TCHAR* Id, int32 W, int32 R, int32 L)
+	{
+		Out = A; OutFP = AFP; OutId = Id; WindupEnd = W; ReleaseEnd = R; Last = L;
+	};
+	const bool bOdd = Step % 2 == 1;   // golpes pares/impares da sequencia: alterna o lado (como na referencia)
+	Out = nullptr; OutFP = nullptr;
+	switch (CurrentWeapon)
+	{
+	case EEAWWeapon::Mosquete:
+		// Botao esquerdo alterna estocada da cintura e estocada alta; E = estocada longa (no 2o golpe: pancada de cima); C = coronhada.
+		switch (Direction)
+		{
+		// Item 4 (2026-11-30): golpes da baioneta pela lanca da referencia quando importados; senao os antigos.
+		case EAttackDirection::SlashLeft:
+			if (CombatAnim(P + TEXT("Estocada"), false)) New(TEXT("Estocada"), TEXT("Estocada"), 13, 20, 35);
+			else Old(AnimMEstocada, AnimMEstocadaFP, TEXT("Estocada"), 13, 20, 35);
+			break;
+		case EAttackDirection::SlashRight: New(TEXT("Estocada_Alta"), TEXT("EstocadaAlta"), 13, 20, 35); break;
+		case EAttackDirection::Overhead:
+			if (bOdd) New(TEXT("DeCima"), TEXT("DeCima"), 17, 27, 45);
+			else if (CombatAnim(P + TEXT("EstocadaLonga"), false)) New(TEXT("EstocadaLonga"), TEXT("EstocadaLonga"), 17, 27, 45);
+			else Old(AnimMEstocadaLonga, AnimMEstocadaLongaFP, TEXT("EstocadaLonga"), 17, 27, 45);
+			break;
+		case EAttackDirection::Stab:
+			if (CombatAnim(P + TEXT("Coronhada"), false)) New(TEXT("Coronhada"), TEXT("Coronhada"), 15, 24, 41);
+			else Old(AnimMCoronhada, AnimMCoronhadaFP, TEXT("Coronhada"), 15, 24, 41);
+			break;
+		case EAttackDirection::Special: Old(AnimMEspecial, AnimMEspecialFP, TEXT(""), 14, 26, 50); break;
+		case EAttackDirection::Sprint:  New(TEXT("Correndo"), TEXT(""), 10, 18, 36); break;
+		case EAttackDirection::Jump:    Old(AnimMEstocadaLonga, AnimMEstocadaLongaFP, TEXT(""), 17, 27, 45); break;
+		case EAttackDirection::Kick:    Old(AnimMChute, AnimMChuteFP, TEXT(""), 8, 13, 30); break;
+		default: break;
+		}
+		if (!Out) Old(AnimMEstocada, AnimMEstocadaFP, TEXT(""), 13, 20, 35);
+		return;
+	case EEAWWeapon::Desarmado:
+		// Botao esquerdo alterna jab e direto (o 1-2 do boxe); E = soco de cima; C = gancho (no 2o golpe, do outro lado).
+		switch (Direction)
+		{
+		case EAttackDirection::SlashLeft:  New(TEXT("Soco_Esq"), TEXT("SocoEsq"), 13, 20, 35); break;
+		case EAttackDirection::SlashRight: New(TEXT("Soco_Dir"), TEXT("SocoDir"), 13, 20, 35); break;
+		case EAttackDirection::Overhead:
+			if (Step >= 1 && LastAttackId == TEXT("DeCima")) New(TEXT("DeCima_Esq"), TEXT("DeCimaEsq"), 17, 27, 45); else New(TEXT("DeCima"), TEXT("DeCima"), 17, 27, 45);
+			break;
+		case EAttackDirection::Stab:
+			if (bOdd) New(TEXT("Gancho_Esq"), TEXT("GanchoEsq"), 15, 24, 41); else New(TEXT("Gancho_Dir"), TEXT("GanchoDir"), 15, 24, 41);
+			break;
+		case EAttackDirection::Sprint: New(TEXT("Correndo"), TEXT(""), 10, 18, 36); break;
+		case EAttackDirection::Jump:
+			if (CombatAnim(P + TEXT("Salto"), false)) New(TEXT("Salto"), TEXT(""), 12, 19, 40); else New(TEXT("DeCima"), TEXT(""), 17, 27, 45);
+			break;
+		case EAttackDirection::Kick:
+			// Chute da referencia (empurrao com o pe direito, joelho para em ~158 graus) quando importado; senao o empurrao antigo.
+			if (CombatAnim(P + TEXT("Chute"), false)) New(TEXT("Chute"), TEXT(""), 5, 12, 26); else New(TEXT("Empurrao"), TEXT(""), 8, 13, 30);
+			break;
+		default:                       New(TEXT("Soco_Dir"), TEXT(""), 13, 20, 35); break;
+		}
+		break;
+	default:
+	{
+		// Uma mao (sabre, faca, machado). O sabre usa as animacoes antigas onde elas existem.
+		const bool bSabre = CurrentWeapon == EEAWWeapon::Sabre;
+		switch (Direction)
+		{
+		case EAttackDirection::SlashLeft:
+			if (bSabre) SabreNew(AnimCorteEsq, AnimCorteEsqFP, TEXT("Corte_Esq"), TEXT("CorteEsq"), 15, 24, 41); else New(TEXT("Corte_Esq"), TEXT("CorteEsq"), 15, 24, 41);
+			break;
+		case EAttackDirection::SlashRight:
+			// sabre: reves antigo (o novo ainda e curto: 1,12 m x 1,44 m do antigo)
+			if (bSabre)
+			{
+				UAnimSequence* NFP = CombatAnim(P + TEXT("Corte_Dir"), true);   // 1a pessoa nova; a 3a pessoa e a antiga (alcance)
+				Old(AnimCorteDir, NFP ? NFP : AnimCorteDirFP, TEXT("CorteDir"), 15, 24, 41);
+			}
+			else New(TEXT("Corte_Dir"), TEXT("CorteDir"), 15, 24, 41);
+			break;
+		case EAttackDirection::Overhead:
+			// o golpe de cima do outro lado so vem quando o golpe de cima se repete (na referencia: slash02 -> slash021)
+			if (Step >= 1 && LastAttackId == TEXT("DeCima")) New(TEXT("DeCima_Esq"), TEXT("DeCimaEsq"), 17, 27, 45);
+			else if (bSabre) SabreNew(AnimDeCima, AnimDeCimaFP, TEXT("DeCima"), TEXT("DeCima"), 17, 27, 45);
+			else New(TEXT("DeCima"), TEXT("DeCima"), 17, 27, 45);
+			break;
+		case EAttackDirection::Stab:
+			if (bSabre) SabreNew(AnimEstocada, nullptr, TEXT("Estocada"), TEXT("Estocada"), 13, 20, 35); else New(TEXT("Estocada"), TEXT("Estocada"), 13, 20, 35);
+			break;
+		case EAttackDirection::Special: Old(AnimSabreEspecial, AnimSabreEspecialFP, TEXT(""), 12, 22, 42); break;   // nao muda (bug #70)
+		case EAttackDirection::Sprint:
+			// 2026-11-30: correndo pela referencia (corrida armada -> golpe de cima) em todas, inclusive o sabre (3a e 1a pessoa na camera da cabeca)
+			if (!CombatAnim(FamilyPrefix() + TEXT("Correndo"), false)) Old(AnimSabreCorrendo, AnimSabreCorrendoFP, TEXT(""), 10, 18, 36);
+			else New(TEXT("Correndo"), TEXT(""), 10, 18, 36);
+			break;
+		case EAttackDirection::Jump:
+			// 2026-11-30: golpe de cima com as pernas do pulo da referencia (joelhos ~50 graus no ar, pouso amortecido)
+			if (CombatAnim(FamilyPrefix() + TEXT("Salto"), false)) New(TEXT("Salto"), TEXT(""), 12, 19, 40);
+			else Old(AnimSabreSalto, AnimSabreSaltoFP, TEXT(""), 12, 19, 40);
+			break;
+		case EAttackDirection::Kick:
+			// Chute da referencia (2026-11-30): empurrao com o pe ESQUERDO, recolhe 0,13 s, estica 0,13 s (joelho ~158 graus,
+			// nao trava), volta 0,47 s. O antigo (feito a mao) nao esticava a perna (joelho 145 graus no impacto).
+			if (CombatAnim(P + TEXT("Chute"), false)) New(TEXT("Chute"), TEXT(""), 5, 9, 23); else Old(AnimChute, nullptr, TEXT(""), 8, 13, 30);
+			break;
+		default: break;
+		}
+		break;
+	}
+	}
+	if (!Out)
+	{
+		// Falta a animacao nova (ainda nao importada): usa o corte do sabre.
+		Old(AnimCorteEsq, AnimCorteEsqFP, TEXT(""), 15, 24, 41);
+	}
+}
+
+void AEAWCharacter::PlayReactionThenBase(UAnimSequence* A, UAnimSequence* AFP, float Duration)
+{
+	// Reacao inteira (impacto na guarda, desvio) e depois a pose base do estado atual (guarda ou defesa segurada).
+	const EMeleeState State = Combat->GetState();
+	const EAttackDirection Dir = Combat->GetDirection();
+	if (!A)
+	{
+		bReactionDone = true;
+		HandleCombatState(State, Dir);
+		return;
+	}
+	PlaySegment(A, 0.f, A->SequenceLength, Duration, false, AFP);
+	TWeakObjectPtr<AEAWCharacter> Self(this);
+	const uint8 Serial = Combat->GetSerial();
+	GetWorldTimerManager().SetTimer(ReactionTimer, FTimerDelegate::CreateLambda([Self, Serial, State, Dir]()
+	{
+		if (Self.IsValid() && Self->Combat->GetSerial() == Serial)
+		{
+			Self->bReactionDone = true;
+			Self->HandleCombatState(State, Dir);
+		}
+	}), FMath::Max(0.05f, Duration), false);
+}
+
 void AEAWCharacter::HandleCombatState(EMeleeState NewState, EAttackDirection Direction)
 {
+	if (NewState != EMeleeState::Release)
+	{
+		SpecialGuideTime = 0.f;   // golpe interrompido (aparado, atordoado, ferido): para de conduzir o especial da faca
+	}
 	if (!bAnimated)
 	{
 		return;
@@ -1196,52 +1638,42 @@ void AEAWCharacter::HandleCombatState(EMeleeState NewState, EAttackDirection Dir
 	// Marcas de tempo das animacoes (30 fps): quadro f -> (f-1)/30 s. As do mosquete usam as mesmas marcas.
 	auto T = [](int32 Frame) { return (Frame - 1) / 30.f; };
 	const float D = Combat->GetStateDuration();
+	const bool bFists = CurrentWeapon == EEAWWeapon::Desarmado;
+	const bool bSabre = CurrentWeapon == EEAWWeapon::Sabre;
+	const FString P = FamilyPrefix();
+	// Reacao (impacto na guarda, desvio...) ja tocada: agora so a pose base do estado.
+	const EMeleeReaction Reaction = bReactionDone ? EMeleeReaction::None : Combat->GetReaction();
+	const uint8 RDir = Combat->GetReactDir();
+	const EMeleeState PrevState = bReactionDone ? NewState : LastAnimState;
+	bReactionDone = false;
+	LastAnimState = NewState;
+	GetWorldTimerManager().ClearTimer(ReactionTimer);
 
-	// Mosquete (video x1): botao esquerdo = estocada da cintura (carga no quadril -> empurra), E = estocada longa, C = coronhada.
-	UAnimSequence* Attack = bMusket ? AnimMEstocada : AnimCorteEsq;
-	UAnimSequence* AttackFP = bMusket ? AnimMEstocadaFP : AnimCorteEsqFP;
+	UAnimSequence* Attack = nullptr;
+	UAnimSequence* AttackFP = nullptr;
+	FString AttackId;
 	int32 WindupEnd = 15, ReleaseEnd = 24, Last = 41;
-	if (bMusket) { WindupEnd = 13; ReleaseEnd = 20; Last = 35; }
-	switch (Direction)
-	{
-	case EAttackDirection::SlashRight:
-		if (!bMusket) { Attack = AnimCorteDir; AttackFP = AnimCorteDirFP; }
-		break;
-	case EAttackDirection::Overhead:
-		Attack = bMusket ? AnimMEstocadaLonga : AnimDeCima; AttackFP = bMusket ? AnimMEstocadaLongaFP : AnimDeCimaFP;
-		WindupEnd = 17; ReleaseEnd = 27; Last = 45; break;
-	case EAttackDirection::Stab:
-		if (bMusket) { Attack = AnimMCoronhada; AttackFP = AnimMCoronhadaFP; WindupEnd = 15; ReleaseEnd = 24; Last = 41; }
-		else { Attack = AnimEstocada; AttackFP = nullptr; WindupEnd = 13; ReleaseEnd = 20; Last = 35; }
-		break;
-	case EAttackDirection::Special:
-		// Golpe especial: preparacao = puxar o braco (a pose fica parada enquanto carrega); golpe = passo longo e estocada.
-		Attack = bMusket ? AnimMEspecial : AnimSabreEspecial; AttackFP = bMusket ? AnimMEspecialFP : AnimSabreEspecialFP;
-		if (bMusket) { WindupEnd = 14; ReleaseEnd = 26; Last = 50; } else { WindupEnd = 12; ReleaseEnd = 22; Last = 42; }
-		break;
-	case EAttackDirection::Sprint:
-		// Golpe correndo: o mosquete usa a estocada da cintura (as pernas continuam correndo).
-		if (!bMusket && AnimSabreCorrendo) { Attack = AnimSabreCorrendo; AttackFP = AnimSabreCorrendoFP; WindupEnd = 10; ReleaseEnd = 18; Last = 36; }
-		break;
-	case EAttackDirection::Jump:
-		if (bMusket) { Attack = AnimMEstocadaLonga; AttackFP = AnimMEstocadaLongaFP; WindupEnd = 17; ReleaseEnd = 27; Last = 45; }
-		else if (AnimSabreSalto) { Attack = AnimSabreSalto; AttackFP = AnimSabreSaltoFP; WindupEnd = 12; ReleaseEnd = 19; Last = 40; }
-		break;
-	case EAttackDirection::Kick:
-		Attack = bMusket ? AnimMChute : AnimChute; AttackFP = bMusket ? AnimMChuteFP : nullptr;
-		WindupEnd = 8; ReleaseEnd = 13; Last = 30;
-		break;
-	default: break;
-	}
-	// Chute e golpe de salto: as pernas seguem a animacao do golpe (nos outros estados, as pernas voltam ao movimento).
+	ChooseAttackAnim(Direction, Combat->GetComboStep(), Attack, AttackFP, AttackId, WindupEnd, ReleaseEnd, Last);
+
+	// Chute/empurrao, golpe de salto e esquiva: as pernas seguem a animacao (nos outros estados, as pernas voltam ao movimento).
 	const bool bAttackState = NewState == EMeleeState::Windup || NewState == EMeleeState::Release || NewState == EMeleeState::Recovery;
-	bSegmentFullBody = bAttackState && (Direction == EAttackDirection::Kick || (Direction == EAttackDirection::Jump && !bMusket));
-	// O que acerta no chute e a perna (do joelho a ponta do pe); nos outros golpes volta a lamina da arma.
+	bSegmentFullBody = (bAttackState && (Direction == EAttackDirection::Kick || (Direction == EAttackDirection::Jump && !bMusket)))
+		|| NewState == EMeleeState::Dodge;
+	// O que acerta: no chute e a perna (do joelho a ponta do pe); no desarmado, o antebraco e o punho do braco que golpeia.
 	if (NewState == EMeleeState::Windup)
 	{
-		if (Direction == EAttackDirection::Kick)
+		if (bFists)
 		{
-			Combat->GripSocket = TEXT("calf_r"); Combat->TipSocket = TEXT("ball_r");
+			const bool bLeft = AttackId == TEXT("SocoEsq") || AttackId == TEXT("GanchoEsq") || AttackId == TEXT("DeCimaEsq");
+			Combat->GripSocket = bLeft ? TEXT("lowerarm_l") : TEXT("lowerarm_r");
+			Combat->TipSocket = bLeft ? TEXT("hand_l") : TEXT("hand_r");
+			Combat->AnimBladeStart = 16.f; Combat->AnimBladeLength = 20.f;
+		}
+		else if (Direction == EAttackDirection::Kick)
+		{
+			// Perna que acerta: o chute novo de sabre/faca/machado e com a esquerda (como a referencia); punhos e mosquete, a direita.
+			const bool bLeftKick = !bMusket && !bFists && CombatAnim(FamilyPrefix() + TEXT("Chute"), false) != nullptr;
+			Combat->GripSocket = bLeftKick ? TEXT("calf_l") : TEXT("calf_r"); Combat->TipSocket = bLeftKick ? TEXT("ball_l") : TEXT("ball_r");
 			Combat->AnimBladeStart = 12.f; Combat->AnimBladeLength = 0.f;
 		}
 		else if (!SavedGrip.IsNone())
@@ -1252,36 +1684,112 @@ void AEAWCharacter::HandleCombatState(EMeleeState NewState, EAttackDirection Dir
 	}
 	if (bMusket && NewState == EMeleeState::Windup && Direction != EAttackDirection::Kick)
 	{
-		// O que corta: coronhada = coronha (do punho ate a soleira); estocadas = baioneta (da boca a ponta).
+		// O que corta: coronhada = coronha (do punho ate a soleira); estocadas e pancada = baioneta (da boca a ponta).
 		const bool bButt = Direction == EAttackDirection::Stab;
 		Combat->GripSocket = bButt ? TEXT("arma") : TEXT("arma_boca");
 		Combat->TipSocket = bButt ? TEXT("arma_coronha") : TEXT("arma_ponta");
 	}
-	UAnimSequence* Guard = bMusket ? (AnimMGuardaBaioneta ? AnimMGuardaBaioneta : AnimMGuarda) : AnimGuarda;
-	UAnimSequence* GuardFP = bMusket ? (AnimMGuardaBaionetaFP ? AnimMGuardaBaionetaFP : AnimMGuardaFP) : nullptr;
-	UAnimSequence* Parry = AnimParry;
-	UAnimSequence* ParryFP = AnimParryFP;
+
+	// Guarda, defesa, finta e golpe aparado da familia (o sabre e o mosquete usam as que ja tinham).
+	auto Fam = [&](const TCHAR* Name, UAnimSequence*& FP) -> UAnimSequence*
+	{
+		FP = CombatAnim(P + Name, true);
+		return CombatAnim(P + Name, false);
+	};
+	UAnimSequence* Guard = nullptr; UAnimSequence* GuardFP = nullptr;
+	UAnimSequence* Parry = nullptr; UAnimSequence* ParryFP = nullptr;
+	UAnimSequence* Feint = nullptr; UAnimSequence* FeintFP = nullptr;
+	UAnimSequence* Blocked = nullptr; UAnimSequence* BlockedFP = nullptr;
 	if (bMusket)
 	{
+		Guard = AnimMGuardaBaioneta ? AnimMGuardaBaioneta : AnimMGuarda;
+		GuardFP = AnimMGuardaBaionetaFP ? AnimMGuardaBaionetaFP : AnimMGuardaFP;
+		Parry = AnimParry; ParryFP = AnimParryFP;
 		ChooseMusketParry(Parry, ParryFP, false);
+		Feint = AnimMFinta; FeintFP = AnimMFintaFP;
+		Blocked = AnimMBloqueado; BlockedFP = AnimMBloqueadoFP;
+		// bloqueado pela lanca da referencia (item 4, 2026-11-30) quando importado
+		if (UAnimSequence* B = CombatAnim(FamilyPrefix() + TEXT("Bloqueado"), false)) { Blocked = B; BlockedFP = CombatAnim(FamilyPrefix() + TEXT("Bloqueado"), true); }
 	}
-	UAnimSequence* Feint = bMusket ? AnimMFinta : AnimFinta;
-	UAnimSequence* FeintFP = bMusket ? AnimMFintaFP : AnimFintaFP;
-	UAnimSequence* Blocked = bMusket ? AnimMBloqueado : AnimBloqueado;
-	UAnimSequence* BlockedFP = bMusket ? AnimMBloqueadoFP : AnimBloqueadoFP;
+	else if (bSabre)
+	{
+		// 3a pessoa nova quando existe (sintetizador), 1a pessoa antiga (ver ChooseAttackAnim)
+		auto N = [&](const TCHAR* Name, UAnimSequence* A) { UAnimSequence* X = CombatAnim(FamilyPrefix() + Name, false); return X ? X : A; };
+		auto NFP = [&](const TCHAR* Name, UAnimSequence* A) { UAnimSequence* X = CombatAnim(FamilyPrefix() + Name, true); return X ? X : A; };
+		Guard = N(TEXT("Guarda"), AnimGuarda); GuardFP = NFP(TEXT("Guarda"), nullptr);
+		Parry = N(TEXT("Parry"), AnimParry); ParryFP = NFP(TEXT("Parry"), AnimParryFP);
+		Feint = N(TEXT("Finta"), AnimFinta); FeintFP = NFP(TEXT("Finta"), AnimFintaFP);
+		Blocked = N(TEXT("Bloqueado"), AnimBloqueado); BlockedFP = NFP(TEXT("Bloqueado"), AnimBloqueadoFP);
+	}
+	else
+	{
+		Guard = Fam(TEXT("Guarda"), GuardFP); Parry = Fam(TEXT("Parry"), ParryFP);
+		Feint = Fam(TEXT("Finta"), FeintFP); Blocked = Fam(TEXT("Bloqueado"), BlockedFP);
+	}
+	if (!Guard) { Guard = AnimGuarda; GuardFP = nullptr; }
+	if (!Parry) { Parry = AnimParry; ParryFP = AnimParryFP; }
+	if (!Feint) { Feint = AnimFinta; FeintFP = AnimFintaFP; }
+	if (!Blocked) { Blocked = AnimBloqueado; BlockedFP = AnimBloqueadoFP; }
 	if (!Attack || !Guard)
 	{
 		return;
 	}
+	// Impacto na guarda: no mosquete, o lado vem da defesa escolhida (alta, esquerda ou direita).
+	auto ImpactAnim = [&](UAnimSequence*& FP) -> UAnimSequence*
+	{
+		static const TCHAR* Imp[] = { TEXT("Defesa_Alta"), TEXT("Defesa_Esq"), TEXT("Defesa_Dir"), TEXT("Defesa_Estocada") };
+		uint8 I = RDir & 3;
+		if (bMusket && LastParryAnim)
+		{
+			I = LastParryAnim == AnimMAparoAlto ? 0 : LastParryAnim == AnimMAparoEsq ? 1 : 2;
+		}
+		return Fam(Imp[I], FP);
+	};
 
 	switch (NewState)
 	{
-	case EMeleeState::Idle:          PlaySegment(Guard, 0.f, Guard->SequenceLength, Guard->SequenceLength, true, GuardFP); break;
+	case EMeleeState::Idle:
+		LastAttackId.Empty();
+		PendingAttackId.Empty();
+		if (Reaction == EMeleeReaction::Deflect || Reaction == EMeleeReaction::BlockImpact)
+		{
+			// Parry bem-sucedido: desvio (no tempo certo) ou impacto na guarda, e depois a guarda.
+			UAnimSequence* RFP = nullptr;
+			UAnimSequence* R = Reaction == EMeleeReaction::Deflect ? Fam(TEXT("Desvio"), RFP) : ImpactAnim(RFP);
+			PlayReactionThenBase(R, RFP, R ? R->SequenceLength : 0.f);
+			break;
+		}
+		if (bRunPose)
+		{
+			UAnimSequence* RunFP = nullptr;
+			if (UAnimSequence* Run = Fam(TEXT("Correr"), RunFP))
+			{
+				PlaySegment(Run, 0.f, Run->SequenceLength, Run->SequenceLength, true, RunFP);   // correndo: pose de corrida da referencia
+				break;
+			}
+		}
+		PlaySegment(Guard, 0.f, Guard->SequenceLength, Guard->SequenceLength, true, GuardFP);
+		break;
 	case EMeleeState::Windup:
-		// A carga dura ate soltar: o braco vai para tras em ~0,55 s e fica la.
+	{
+		PendingAttackId = AttackId;
+		// Combo: ponte do fim do golpe anterior direto para a preparacao deste (sem passar pela guarda).
+		if (Combat->GetComboStep() >= 1 && (PrevState == EMeleeState::Release || PrevState == EMeleeState::Recovery)
+			&& !LastAttackId.IsEmpty() && !AttackId.IsEmpty() && LastAttackId != AttackId)
+		{
+			UAnimSequence* BFP = nullptr;
+			if (UAnimSequence* Bridge = Fam(*FString::Printf(TEXT("Combo_%s_%s"), *LastAttackId, *AttackId), BFP))
+			{
+				PlaySegment(Bridge, 0.f, Bridge->SequenceLength, D, false, BFP);
+				break;
+			}
+		}
+		// A carga do especial dura ate soltar: o braco vai para tras em ~0,55 s e fica la.
 		PlaySegment(Attack, T(1), T(WindupEnd), Direction == EAttackDirection::Special ? 0.55f : D, false, AttackFP);
 		break;
+	}
 	case EMeleeState::Release:
+		LastAttackId = AttackId;
 		PlaySegment(Attack, T(WindupEnd), T(ReleaseEnd), D, false, AttackFP);
 		// O corpo avanca com o golpe (maior na estocada).
 		if ((HasAuthority() || IsLocallyControlled()) && Direction != EAttackDirection::Sprint)   // correndo: o corpo ja vai
@@ -1312,14 +1820,24 @@ void AEAWCharacter::HandleCombatState(EMeleeState NewState, EAttackDirection Dir
 				{
 					LungeDir = (Target->GetActorLocation() - GetActorLocation()).GetSafeNormal2D();
 					SetActorRotation(FRotator(0.f, LungeDir.Rotation().Yaw, 0.f));
+					if (CurrentWeapon == EEAWWeapon::Faca)
+					{
+						// A estocada do especial sai ~30 cm a direita da linha do corpo; a lamina curta da faca passava ao lado.
+						// Continua de frente para o alvo, mas anda para um ponto 30 cm a esquerda dele (o alvo fica na frente da mao).
+						const FVector Right = FRotationMatrix(FRotator(0.f, LungeDir.Rotation().Yaw, 0.f)).GetUnitAxis(EAxis::Y);
+						LungeDir = (Target->GetActorLocation() - Right * 30.f - GetActorLocation()).GetSafeNormal2D();
+					}
 					// Distancia percorrida ~ v^2 / (2 * 5800 cm/s^2) (medido no teste com o sabre).
-					Lunge = FMath::Clamp(FMath::Sqrt(2.f * 5800.f * FMath::Max(0.f, Best - StopDist)), 200.f, 1100.f);
+					const float Need = FMath::Max(0.f, Best - StopDist);
+					Lunge = FMath::Clamp(FMath::Sqrt(2.f * 5800.f * Need), 200.f, 1100.f);
+					if (CurrentWeapon == EEAWWeapon::Faca)
+					{
+						SpecialGuideTarget = Target;   // a investida vira so o empurrao inicial; quem acerta a distancia e a conducao
+						SpecialGuideTime = 0.25f;
+					}
 				}
 			}
-			if (Combat->GetComboStep() >= 2 && Direction != EAttackDirection::Special)
-			{
-				Lunge *= 1.4f;   // golpe final do combo: passo mais longo (a estocada final alcanca quem recua)
-			}
+			// (sem golpe final com passo maior: a sequencia e como a da referencia)
 			LaunchCharacter(LungeDir * Lunge, false, false);
 			UE_LOG(LogEAWCombat, Verbose, TEXT("%s investida: %.0f cm/s (dir %d)"), *GetName(), Lunge, (int32)Direction);
 		}
@@ -1335,17 +1853,89 @@ void AEAWCharacter::HandleCombatState(EMeleeState NewState, EAttackDirection Dir
 		}
 		break;
 	case EMeleeState::Parry:
+	{
 		LastParryAnim = Parry; LastParryAnimFP = ParryFP;
-		PlaySegment(Parry, T(1), T(10), D, false, ParryFP); break;
+		// Cancelou o golpe na preparacao para defender: ponte da preparacao direto para a guarda alta.
+		UAnimSequence* CFP = nullptr;
+		UAnimSequence* Cancel = PrevState == EMeleeState::Windup && !PendingAttackId.IsEmpty()
+			? Fam(*FString::Printf(TEXT("%s_ParaDefesa"), *PendingAttackId), CFP) : nullptr;
+		PendingAttackId.Empty();
+		if (Cancel && !bMusket)
+		{
+			PlaySegment(Cancel, 0.f, Cancel->SequenceLength, FMath::Min(D, Cancel->SequenceLength), false, CFP);
+		}
+		else
+		{
+			PlaySegment(Parry, T(1), T(10), D, false, ParryFP);
+		}
+		break;
+	}
 	case EMeleeState::Block:
 		// Defesa segurada: fica na pose da defesa (quadro 10) enquanto segura; as pernas andam por baixo.
 		if (LastParryAnim) { Parry = LastParryAnim; ParryFP = LastParryAnimFP; }
-		PlaySegment(Parry, T(9), T(10), 0.1f, false, ParryFP); break;
+		if (Reaction == EMeleeReaction::BlockImpact)
+		{
+			UAnimSequence* RFP = nullptr;
+			UAnimSequence* R = ImpactAnim(RFP);
+			PlayReactionThenBase(R, RFP, R ? R->SequenceLength : 0.f);
+			break;
+		}
+		{
+			// Defesa segurada viva: a pose da defesa com o balanco do idle da referencia, em laco (antes: congelada num quadro).
+			UAnimSequence* HoldFP = nullptr;
+			UAnimSequence* Hold = bMusket ? nullptr : Fam(TEXT("Defesa_Segura"), HoldFP);
+			if (Hold && (HoldFP || !bFirstPersonActive))
+			{
+				PlaySegment(Hold, 0.f, Hold->SequenceLength, Hold->SequenceLength, true, HoldFP);
+			}
+			else
+			{
+				PlaySegment(Parry, T(9), T(10), 0.1f, false, ParryFP);
+			}
+		}
+		break;
 	case EMeleeState::ParryRecovery:
 		if (LastParryAnim) { Parry = LastParryAnim; ParryFP = LastParryAnimFP; }
-		PlaySegment(Parry, T(10), T(20), D, false, ParryFP); break;
-	case EMeleeState::Feint:         PlaySegment(Feint, T(11), T(19), D, false, FeintFP); break;
-	case EMeleeState::Stunned:       PlaySegment(Blocked, T(1), T(17), D, false, BlockedFP); break;
+		PlaySegment(Parry, T(10), T(20), D, false, ParryFP);
+		break;
+	case EMeleeState::Feint:
+		PlaySegment(Feint, T(11), T(19), D, false, FeintFP);
+		break;
+	case EMeleeState::Stunned:
+	{
+		// Atordoado depois do chute (4 lados), reacao ao golpe (4 lados), guarda quebrada, ou golpe aparado.
+		UAnimSequence* RFP = nullptr;
+		UAnimSequence* R = nullptr;
+		if (Reaction == EMeleeReaction::Kicked) R = Fam(*FString::Printf(TEXT("Atordoado_%s"), LadoNome(RDir)), RFP);
+		else if (Reaction == EMeleeReaction::Hit) R = Fam(*FString::Printf(TEXT("Reacao_%s"), LadoNome(RDir)), RFP);
+		else if (Reaction == EMeleeReaction::GuardBroken) R = Fam(TEXT("Defesa_Quebrada"), RFP);
+		if (R)
+		{
+			PlaySegment(R, 0.f, R->SequenceLength, D, false, RFP);
+		}
+		else
+		{
+			PlaySegment(Blocked, T(1), T(17), D, false, BlockedFP);
+		}
+		break;
+	}
+	case EMeleeState::Dodge:
+	{
+		UAnimSequence* RFP = nullptr;
+		UAnimSequence* R = Fam(*FString::Printf(TEXT("Esquiva_%s"), LadoNome(RDir)), RFP);
+		if (R)
+		{
+			PlaySegment(R, 0.f, R->SequenceLength, D, false, RFP);
+		}
+		// O passo (a animacao nao anda): frente, tras, esquerda ou direita.
+		if (HasAuthority() || IsLocallyControlled())
+		{
+			const FVector F = GetActorForwardVector(), Rt = GetActorRightVector();
+			const FVector Dir = RDir == 0 ? F : RDir == 1 ? -F : RDir == 2 ? -Rt : Rt;
+			LaunchCharacter(Dir * 680.f, true, false);
+		}
+		break;
+	}
 	case EMeleeState::Incapacitated: StartRagdoll(); break;
 	default: break;
 	}
@@ -1589,10 +2179,12 @@ void AEAWCharacter::StartRagdoll()
 	TryDismember();
 }
 
-void AEAWCharacter::NoteHit(EBodyRegion Region, const FVector& Location, const FVector& Dir, bool bAllowDismember)
+void AEAWCharacter::NoteHit(EBodyRegion Region, const FVector& Location, const FVector& Dir, bool bAllowDismember, bool bAllowArm, bool bAllowLeg)
 {
 	LastHitRegion = Region;
 	bDismemberAllowed = bAllowDismember;
+	bArmCutAllowed = bAllowArm;
+	bLegCutAllowed = bAllowLeg;
 	// Teste: -EAWTesteCorte=Cabeca|Braco|Perna faz qualquer golpe contar como essa regiao no corte.
 	FString Teste;
 	if (FParse::Value(FCommandLine::Get(), TEXT("EAWTesteCorte="), Teste))
@@ -1627,8 +2219,8 @@ void AEAWCharacter::TryDismember()
 	{
 	case EBodyRegion::Head:
 	case EBodyRegion::Neck: Bone = TEXT("neck_01"); PieceMesh = PecaCabeca; Diameter = 12.f; break;
-	case EBodyRegion::Arms: Bone = bRight ? TEXT("upperarm_r") : TEXT("upperarm_l"); PieceMesh = bRight ? PecaBracoD : PecaBracoE; Diameter = 10.f; break;
-	case EBodyRegion::Legs: Bone = bRight ? TEXT("calf_r") : TEXT("calf_l"); PieceMesh = bRight ? PecaPernaD : PecaPernaE; Diameter = 11.f; break;
+	case EBodyRegion::Arms: if (!bArmCutAllowed) return; Bone = bRight ? TEXT("upperarm_r") : TEXT("upperarm_l"); PieceMesh = bRight ? PecaBracoD : PecaBracoE; Diameter = 10.f; break;
+	case EBodyRegion::Legs: if (!bLegCutAllowed) return; Bone = bRight ? TEXT("calf_r") : TEXT("calf_l"); PieceMesh = bRight ? PecaPernaD : PecaPernaE; Diameter = 11.f; break;
 	default: return;   // tronco: sem membro (corpo partido fica para canhao/golpes muito fortes)
 	}
 	USkeletalMeshComponent* Body = GetMesh();
@@ -1638,6 +2230,7 @@ void AEAWCharacter::TryDismember()
 		return;
 	}
 	CutBone = Bone;
+	UE_LOG(LogEAWCombat, Log, TEXT("%s: membro arrancado (%s)"), *GetName(), *Bone.ToString());
 	const FVector CutPoint = Body->GetSocketLocation(Bone);
 	const FVector OutDir = (CutPoint - Body->GetSocketLocation(Parent)).GetSafeNormal();
 
@@ -1912,6 +2505,7 @@ void AEAWCharacter::PossessedBy(AController* NewController)
 		// Duas armas: mosquete + uma de corpo a corpo (padrao sabre). -EAWArma=Faca|Machado|Sabre comeca com ela na mao.
 		const EEAWWeapon Melee = Arma == TEXT("Faca") ? EEAWWeapon::Faca : Arma == TEXT("Machado") ? EEAWWeapon::Machado : EEAWWeapon::Sabre;
 		if (Arma == TEXT("Pistola")) { EquipWeapon(EEAWWeapon::Sabre); EquipWeapon(EEAWWeapon::Pistola); }   // teste: pistola na vaga 1
+		else if (Arma == TEXT("Desarmado")) { EquipWeapon(EEAWWeapon::Mosquete); EquipWeapon(EEAWWeapon::Sabre); EquipWeapon(EEAWWeapon::Desarmado); }
 		else if (Arma.IsEmpty()) { EquipWeapon(Melee); EquipWeapon(EEAWWeapon::Mosquete); }
 		else { EquipWeapon(EEAWWeapon::Mosquete); EquipWeapon(Melee); }
 		if (CurrentWeapon == EEAWWeapon::Mosquete && FParse::Param(FCommandLine::Get(), TEXT("EAWBaioneta")))
@@ -1933,8 +2527,9 @@ void AEAWCharacter::PossessedBy(AController* NewController)
 		}
 		++BotCount;
 		const EEAWWeapon W = Arma == TEXT("Mosquete") ? EEAWWeapon::Mosquete : Arma == TEXT("Faca") ? EEAWWeapon::Faca
-			: Arma == TEXT("Machado") ? EEAWWeapon::Machado : EEAWWeapon::Sabre;
+			: Arma == TEXT("Machado") ? EEAWWeapon::Machado : Arma == TEXT("Desarmado") ? EEAWWeapon::Desarmado : EEAWWeapon::Sabre;
 		EquipWeapon(EEAWWeapon::Mosquete);   // todo soldado tem o mosquete
+		if (W == EEAWWeapon::Desarmado) { EquipWeapon(EEAWWeapon::Sabre); bBotFists = true; }
 		EquipWeapon(W);
 		if (W == EEAWWeapon::Mosquete)
 		{
@@ -1956,20 +2551,27 @@ void AEAWCharacter::EquipWeapon(EEAWWeapon NewWeapon)
 	}
 	CurrentWeapon = NewWeapon;
 	// A arma em uso ocupa a vaga dela: fogo (mosquete/pistola) ou corpo a corpo (sabre/faca/machado).
-	if (IsFirearmWeapon(NewWeapon)) PrimaryWeapon = NewWeapon; else SecondaryWeapon = NewWeapon;
+	if (IsFirearmWeapon(NewWeapon)) PrimaryWeapon = NewWeapon; else if (NewWeapon != EEAWWeapon::Desarmado) SecondaryWeapon = NewWeapon;
 	Combat->ResetCombat();
 	bBayonet = false;
 	OnRep_Weapon();
-	UE_LOG(LogEAWCombat, Log, TEXT("%s arma: %s"), *GetName(), NewWeapon == EEAWWeapon::Mosquete ? TEXT("mosquete") : NewWeapon == EEAWWeapon::Pistola ? TEXT("pistola") : NewWeapon == EEAWWeapon::Faca ? TEXT("faca") : NewWeapon == EEAWWeapon::Machado ? TEXT("machado") : TEXT("sabre"));
+	UE_LOG(LogEAWCombat, Log, TEXT("%s arma: %s"), *GetName(), NewWeapon == EEAWWeapon::Mosquete ? TEXT("mosquete") : NewWeapon == EEAWWeapon::Pistola ? TEXT("pistola") : NewWeapon == EEAWWeapon::Faca ? TEXT("faca") : NewWeapon == EEAWWeapon::Machado ? TEXT("machado") : NewWeapon == EEAWWeapon::Desarmado ? TEXT("desarmado") : TEXT("sabre"));
 }
 
 void AEAWCharacter::OnRep_Weapon()
 {
 	if (CurrentWeapon != LastShownWeapon)
 	{
-		// A nova arma sobe de baixo da tela (so na 1a pessoa: o tempo da troca anda em UpdateFirearmView; no bot ficava preso).
-		if (IsLocallyControlled() && IsPlayerControlled()) SwitchDip = 1.f;
+		// Arma branca com animacao de sacar (referencia): saca a arma. Fogo/punhos: a nova arma sobe de baixo da tela.
+		const bool bDraw = CombatAnim(FamilyPrefix() + TEXT("Sacar"), false) != nullptr;
+		if (!bDraw && IsLocallyControlled() && IsPlayerControlled()) SwitchDip = 1.f;
 		LastShownWeapon = CurrentWeapon;
+		ApplyWeaponVisuals();
+		if (bDraw && bAnimated)
+		{
+			PlaySwitchAnim(false);
+		}
+		return;
 	}
 	ApplyWeaponVisuals();
 }
@@ -1991,7 +2593,12 @@ void AEAWCharacter::ApplyWeaponVisuals()
 		WeaponFP->SetMasterPoseComponent(FirstPersonMesh, true);
 	}
 	const bool bDown = GetMesh()->IsSimulatingPhysics();
-	WeaponFP->SetVisibility(bFirstPersonActive && !bDown);
+	const bool bFistsNow = CurrentWeapon == EEAWWeapon::Desarmado;
+	WeaponFP->SetVisibility(bFirstPersonActive && !bDown && !bFistsNow);
+	if (!bDown)
+	{
+		WeaponTP->SetVisibility(!bFistsNow);   // desarmado: sem arma na mao
+	}
 	if (UEAWAnimInstance* AnimLayers = Cast<UEAWAnimInstance>(GetMesh()->GetAnimInstance()))
 	{
 		AnimLayers->bAllowUpperRun = !IsFirearmWeapon(CurrentWeapon);   // correr com a arma curta no ombro
@@ -2064,7 +2671,7 @@ void AEAWCharacter::AttachWeaponToSkeleton()
 	WeaponTP->SetRelativeTransform(FTransform::Identity);
 	WeaponTP->SetMasterPoseComponent(GetMesh(), true);   // forca: trocar a malha exige refazer o mapa de ossos
 	WeaponTP->SetOwnerNoSee(bFirstPersonActive);
-	WeaponTP->SetVisibility(true);
+	WeaponTP->SetVisibility(CurrentWeapon != EEAWWeapon::Desarmado);
 	ApplyWeaponVisuals();
 }
 
@@ -2092,6 +2699,15 @@ void AEAWCharacter::HandleFirearmState(EFirearmState NewState, uint8 Stage)
 	switch (NewState)
 	{
 	case EFirearmState::Lowered:
+		if (bRunPose)
+		{
+			UAnimSequence* RunFP = CombatAnim(FamilyPrefix() + TEXT("Correr"), true);
+			if (UAnimSequence* Run = CombatAnim(FamilyPrefix() + TEXT("Correr"), false))
+			{
+				PlaySegment(Run, 0.f, Len(Run), Len(Run), true, RunFP);   // correndo: pela lanca da referencia
+				break;
+			}
+		}
 		PlaySegment(Guarda, 0.f, Len(Guarda), Len(Guarda), true, GuardaFP);
 		break;
 	case EFirearmState::Raising:
@@ -2118,6 +2734,97 @@ void AEAWCharacter::HandleFirearmState(EFirearmState NewState, uint8 Stage)
 	default:
 		break;
 	}
+}
+
+bool AEAWCharacter::UsesHeadCamera() const
+{
+	// Familias geradas pelo sintetizador (Modelos/animacoes/sintese_golpe.py). As outras ainda usam os bracos antigos.
+	// Faca: 1a pessoa pela adaga de 1a pessoa da referencia. Sabre: pela espada longa de 1a pessoa (braco direito) - so
+	// quando a 1a pessoa nova do sabre ja foi importada (as antigas foram feitas para a camera dos bracos).
+	if (!bFirstPersonActive) return false;
+	if (CurrentWeapon == EEAWWeapon::Faca) return true;
+	if (CurrentWeapon == EEAWWeapon::Sabre || CurrentWeapon == EEAWWeapon::Machado || CurrentWeapon == EEAWWeapon::Desarmado)
+	{
+		// sabre e machado: 1a pessoa pela espada de 1a pessoa da referencia (mesma tabela)
+		return const_cast<AEAWCharacter*>(this)->CombatAnim(FamilyPrefix() + TEXT("Guarda"), true) != nullptr;
+	}
+	return false;
+}
+
+void AEAWCharacter::UpdateHeadCamera(float Dt)
+{
+	const int32 HeadIdx = FirstPersonMesh->GetBoneIndex(TEXT("head"));
+	if (HeadIdx == INDEX_NONE || !FirstPersonMesh->SkeletalMesh)
+	{
+		return;
+	}
+	if (!bHeadRefReady)
+	{
+		HeadRefCS = FAnimationRuntime::GetComponentSpaceTransformRefPose(FirstPersonMesh->SkeletalMesh->RefSkeleton, HeadIdx);
+		FParse::Value(FCommandLine::Get(), TEXT("EAWCamCabeca="), HeadCamAmount);
+		bHeadRefReady = true;
+	}
+	// O pescoco e a cabeca ficam escondidos no corpo de 1a pessoa, e o Unreal congela osso escondido na pose de repouso.
+	// Por isso a cabeca e montada aqui: cabeca e pescoco (locais) lidos da animacao que esta tocando + a coluna (visivel).
+	FTransform HeadCS = FirstPersonMesh->GetBoneTransform(HeadIdx, FTransform::Identity);
+	{
+		UAnimSingleNodeInstance* Inst = FirstPersonMesh->GetSingleNodeInstance();
+		UAnimSequence* Seq = Inst ? Cast<UAnimSequence>(Inst->GetAnimationAsset()) : nullptr;
+		const int32 S3 = FirstPersonMesh->GetBoneIndex(TEXT("spine_03"));
+		if (Seq && Seq->GetSkeleton() && S3 != INDEX_NONE)
+		{
+			const FReferenceSkeleton& RS = Seq->GetSkeleton()->GetReferenceSkeleton();
+			auto Local = [&](const TCHAR* Bone, FTransform& Out) -> bool
+			{
+				const int32 SkelIdx = RS.FindBoneIndex(Bone);
+				const TArray<FTrackToSkeletonMap>& Map = Seq->GetCompressedTrackToSkeletonMapTable();
+				for (int32 T = 0; T < Map.Num(); ++T)
+				{
+					if (Map[T].BoneTreeIndex == SkelIdx) { Seq->GetBoneTransform(Out, T, Inst->GetCurrentTime(), false); return true; }
+				}
+				return false;
+			};
+			FTransform NeckL, HeadL;
+			if (Local(TEXT("neck_01"), NeckL) && Local(TEXT("head"), HeadL))
+			{
+				HeadCS = HeadL * NeckL * FirstPersonMesh->GetBoneTransform(S3, FTransform::Identity);
+			}
+		}
+	}
+	// Olho e direcao do olhar da animacao, no espaco do componente (frente do corpo = +Y do componente).
+	const FVector EyeLocal = HeadRefCS.InverseTransformPosition(EyeRestCS);
+	const FVector FwdLocal = HeadRefCS.InverseTransformVectorNoScale(FVector(0.f, 1.f, 0.f));
+	FVector Eye = HeadCS.TransformPosition(EyeLocal);
+	FVector Fwd = HeadCS.TransformVectorNoScale(FwdLocal).GetSafeNormal();
+	Eye += Fwd * HeadCamForward;   // camera a frente do olho, como a referencia de 1a pessoa
+	// Seguir so parte da cabeca (teste): mistura com o olho e o olhar da pose de repouso.
+	Eye = FMath::Lerp(EyeRestCS, Eye, HeadCamAmount);
+	Fwd = FMath::Lerp(FVector(0.f, 1.f, 0.f), Fwd, HeadCamAmount).GetSafeNormal();
+	// Camera no espaco do componente: olhando para Fwd, sem rolar (o "cima" e o cima do corpo).
+	const FMatrix M = FRotationMatrix::MakeFromXZ(Fwd, FVector::UpVector);
+	const FTransform CamCS(M.ToQuat(), Eye);
+	// Suaviza (tira tremidas da animacao sem atrasar o golpe: ~50 ms).
+	if (!bHeadCamStarted)
+	{
+		HeadCamSmoothed = CamCS; bHeadCamStarted = true;
+	}
+	else
+	{
+		const float A = 1.f - FMath::Exp(-Dt * 20.f);
+		HeadCamSmoothed.SetLocation(FMath::Lerp(HeadCamSmoothed.GetLocation(), CamCS.GetLocation(), A));
+		HeadCamSmoothed.SetRotation(FQuat::Slerp(HeadCamSmoothed.GetRotation(), CamCS.GetRotation(), A));
+	}
+	static int32 LogCount = 0;
+	if (LogCount++ % 120 == 0)
+	{
+		const int32 S3 = FirstPersonMesh->GetBoneIndex(TEXT("spine_03")), HR = FirstPersonMesh->GetBoneIndex(TEXT("hand_r"));
+		UE_LOG(LogEAWCombat, Verbose, TEXT("%s camera-cabeca: cabeca=%s olho=%s olhar=%s coluna3=%s mao_r=%s anim=%s"), *GetName(), *HeadCS.GetLocation().ToCompactString(), *Eye.ToCompactString(), *Fwd.ToCompactString(),
+			*FirstPersonMesh->GetBoneTransform(S3, FTransform::Identity).GetLocation().ToCompactString(),
+			*FirstPersonMesh->GetBoneTransform(HR, FTransform::Identity).GetLocation().ToCompactString(),
+			FirstPersonMesh->GetSingleNodeInstance() && FirstPersonMesh->GetSingleNodeInstance()->GetAnimationAsset() ? *FirstPersonMesh->GetSingleNodeInstance()->GetAnimationAsset()->GetName() : TEXT("?"));
+	}
+	// Corpo de 1a pessoa em relacao a camera = o inverso da camera no corpo; por cima, o atraso do giro e o passo.
+	FirstPersonMesh->SetRelativeTransform(HeadCamSmoothed.Inverse() * FTransform(ViewLag, ViewBob));
 }
 
 void AEAWCharacter::UpdateFirearmView(float Dt)
@@ -2159,7 +2866,8 @@ void AEAWCharacter::UpdateFirearmView(float Dt)
 
 	// Rosto na coronha: a camera vai ao olho direito; o foco fecha o campo de visao.
 	Camera->SetRelativeLocation(AimEyeOffset * A + FVector(0.f, 0.f, LandDip));
-	const float BaseFov = CurrentWeapon == EEAWWeapon::Mosquete ? FPFieldOfView : FPFieldOfView;
+	static const bool bFovCmd = FParse::Value(FCommandLine::Get(), TEXT("EAWFovCorpo="), MeleeFieldOfView);
+	const float BaseFov = UsesHeadCamera() ? MeleeFieldOfView : FPFieldOfView;
 	Camera->SetFieldOfView(FMath::Lerp(BaseFov, AimFieldOfView, A));
 
 	// Balanco: respiracao + cansaco do braco (cresce segurando a mira) + andar.
@@ -2177,6 +2885,14 @@ void AEAWCharacter::UpdateFirearmView(float Dt)
 	const float Dip = FMath::Sin(SwitchDip * PI * 0.5f);   // cai rapido, sobe suave
 	FirstPersonMesh->SetRelativeTransform(FPBase * FTransform(ViewLag + FRotator(-25.f * Dip, 0.f, 0.f), ViewBob + FVector(0.f, 0.f, -35.f * Dip))
 		* FTransform(-Eye) * FTransform(SwayRot) * FTransform(Eye));
+	if (UsesHeadCamera())
+	{
+		UpdateHeadCamera(Dt);   // corpo a corpo com animacoes do sintetizador: a camera e a cabeca da animacao
+	}
+	else
+	{
+		bHeadCamStarted = false;
+	}
 
 	// Coice: a camera sobe em ~0,1 s.
 	if (!RecoilPending.IsNearlyZero(0.01f) && Controller)
@@ -2364,6 +3080,23 @@ void AEAWCharacter::ApplyWeaponCombatConfig()
 		C.StunWhenParried = 0.7f;
 		Combat->AnimBladeStart = 46.f;
 		Combat->AnimBladeLength = 18.f;
+		break;
+	case EEAWWeapon::Desarmado:
+		// Punhos: rapidos e fracos; o que acerta e o antebraco e o punho (o lado muda por golpe, ver HandleCombatState).
+		C.WeaponName = TEXT("Desarmado");
+		Scale(EAttackDirection::SlashLeft, 0.75f, 10.f, 6.f);    // jab
+		Scale(EAttackDirection::SlashRight, 0.8f, 13.f, 7.f);    // direto
+		Scale(EAttackDirection::Overhead, 0.9f, 16.f, 9.f);      // soco de cima
+		Scale(EAttackDirection::Stab, 0.85f, 14.f, 8.f);         // gancho
+		Scale(EAttackDirection::Sprint, 0.9f, 16.f, 10.f);
+		Scale(EAttackDirection::Jump, 0.9f, 16.f, 10.f);
+		C.Attacks.Remove(EAttackDirection::Special);              // sem golpe especial
+		C.BladeRadius = 6.f;
+		C.ParryWindow = 0.28f;
+		Combat->GripSocket = TEXT("lowerarm_r");
+		Combat->TipSocket = TEXT("hand_r");
+		Combat->AnimBladeStart = 16.f;
+		Combat->AnimBladeLength = 20.f;
 		break;
 	case EEAWWeapon::Mosquete:
 		// Mosquete com baioneta (tecla X): coronhada atordoa, estocadas tem alcance de ~1,9 e ~2,1 m.
@@ -2558,4 +3291,28 @@ void AEAWCharacter::ApplyFirearmConfig()
 		C.ReloadTime = 3.f;
 	}
 	Firearm->Config = C;
+}
+
+void AEAWCharacter::VitrinePose(UAnimSequence* Anim, float Time, const FString& Familia)
+{
+	const EEAWWeapon W = Familia == TEXT("Faca") ? EEAWWeapon::Faca : Familia == TEXT("Machado") ? EEAWWeapon::Machado
+		: Familia == TEXT("Mosquete") ? EEAWWeapon::Mosquete : Familia == TEXT("Desarmado") ? EEAWWeapon::Desarmado : EEAWWeapon::Sabre;
+	if (W != CurrentWeapon)
+	{
+		EquipWeapon(W);
+	}
+	if (!Anim)
+	{
+		return;
+	}
+	if (UEAWAnimInstance* VitLayers = Cast<UEAWAnimInstance>(GetMesh()->GetAnimInstance()))
+	{
+		VitLayers->SetCombatSegment(Anim, Time, Time + 0.001f, 1000.f, false, true);   // parada e de corpo inteiro
+	}
+	else
+	{
+		GetMesh()->PlayAnimation(Anim, false);
+		GetMesh()->SetPosition(Time, false);
+		GetMesh()->SetPlayRate(0.f);
+	}
 }

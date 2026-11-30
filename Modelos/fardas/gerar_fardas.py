@@ -17,6 +17,29 @@ ETAPA = ARGS[0] if ARGS else "preview"
 arm = bpy.data.objects[L.ARM]
 arm.data.pose_position = 'REST'
 bpy.context.view_layer.update()
+
+# Corpo humano novo (2026-11-28, Modelos/corpo/preparar_corpo.py): se existir, a farda é medida e montada
+# em volta dele, e a cabeça e as mãos vêm dele com os materiais de pele e olho (M_Corpo_Pele, M_Olho).
+CORPO_NOVO_ARQ = os.path.normpath(os.path.join(AQUI, "..", "corpo", "dados", "corpo_pesos.blend"))
+CORPO_NOVO = None
+if os.path.exists(CORPO_NOVO_ARQ) and "--corpo-antigo" not in ARGS:
+    with bpy.data.libraries.load(CORPO_NOVO_ARQ, link=False) as (_s, _d):
+        _d.objects = ["Corpo_Leve"]
+    CORPO_NOVO = _d.objects[0]
+    bpy.context.scene.collection.objects.link(CORPO_NOVO)
+    for _o in list(bpy.data.objects):          # esqueleto duplicado que vem junto do arquivo
+        if _o.type == 'ARMATURE' and _o is not arm:
+            bpy.data.objects.remove(_o, do_unlink=True)
+    for _m in list(CORPO_NOVO.modifiers):
+        CORPO_NOVO.modifiers.remove(_m)
+    CORPO_NOVO.parent = arm
+    CORPO_NOVO.matrix_world = Matrix.Identity(4)
+    CORPO_NOVO.modifiers.new("Armature", 'ARMATURE').object = arm
+    for _n in L.BODY:                          # o manequim antigo sai da cena (não entra em BVH nem em render)
+        if _n in bpy.data.objects:
+            bpy.data.objects[_n].hide_render = True
+    L.BODY = ("Corpo_Leve",)
+    print("EAW fardas: usando o corpo novo", CORPO_NOVO_ARQ)
 corpo = L.Corpo()
 B = {b.name: (arm.matrix_world @ b.head_local, arm.matrix_world @ b.tail_local) for b in arm.data.bones}
 PI = math.pi
@@ -563,7 +586,44 @@ DEDOS = {"hand", "thumb_01", "thumb_02", "thumb_03", "index_01", "index_02", "in
          "middle_03", "ring_01", "ring_02", "ring_03", "pinky_01", "pinky_02", "pinky_03"}
 
 
+def pele_corpo_novo(ob):
+    """Junta à farda a cabeça (com os olhos) e as mãos do corpo novo, com os materiais e a UV próprios dele.
+    Entra depois do atlas e da textura da farda, para a UV da pele não ser reempacotada."""
+    import numpy as np
+    src = CORPO_NOVO
+    o2 = src.copy(); o2.data = src.data.copy(); o2.name = "Pele_Corpo"
+    bpy.context.scene.collection.objects.link(o2)
+    for m in list(o2.modifiers):
+        o2.modifiers.remove(m)
+    o2.parent = arm
+    o2.matrix_world = Matrix.Identity(4)
+    me = o2.data
+    gi = {g.index: g.name for g in o2.vertex_groups}
+    ossos = OSSOS_CABECA | {d + "_l" for d in DEDOS} | {d + "_r" for d in DEDOS}
+    dominante_pele = []
+    for v in me.vertices:
+        best = max(v.groups, key=lambda g: g.weight, default=None)
+        pele_v = best is not None and gi[best.group] in ossos
+        # um pouco do antebraço, por dentro do punho da casaca (sem fresta no pulso)
+        pele_v = pele_v or (abs(v.co.x) > 0.68 and v.co.z > 1.30)
+        dominante_pele.append(pele_v)
+    bm = bmesh.new(); bm.from_mesh(me)
+    bm.verts.ensure_lookup_table()
+    fora = [f for f in bm.faces if not all(dominante_pele[v.index] for v in f.verts)]
+    bmesh.ops.delete(bm, geom=fora, context='FACES')
+    bm.to_mesh(me); bm.free()
+    for o in bpy.context.view_layer.objects:
+        o.select_set(False)
+    bpy.context.view_layer.objects.active = ob
+    ob.select_set(True)
+    o2.select_set(True)
+    bpy.ops.object.join()
+    print("EAW fardas: pele do corpo novo juntada (%d faces)" % (len(me.polygons)))
+
+
 def pele(p, M):
+    if CORPO_NOVO is not None:
+        return   # a pele vem do corpo novo, juntada no fim (pele_corpo_novo)
     for n in L.BODY:
         ob = bpy.data.objects[n]
         L.copiar_partes(p, ob, OSSOS_CABECA, M("pele"), decimar=1.0 if n == "Alpha_Surface" else 0.5)
@@ -652,6 +712,8 @@ if ETAPA == "preview":
     saida = ARGS[1]
     nac = ARGS[2] if len(ARGS) > 2 else "FR"
     col, mats, ob = construir(nac)
+    if CORPO_NOVO is not None:
+        pele_corpo_novo(ob)
     print("RESULT tris", sum(len(pp.vertices) - 2 for pp in ob.data.polygons), "cabeca", CAB["rx"], CAB["ry"], CAB["topo"])
     print("PREVIEW", preview(col, saida))
 
@@ -799,6 +861,24 @@ def limpar_pesos(ob, limite=4):
             ob.vertex_groups[g].add([v.index], w / s, 'REPLACE')
 
 
+ANGULO_QUINA = 60.0   # graus: so dobras mais fortes que isto ficam com quina (aba da barretina, borda de correia)
+
+
+def suavizar(bm, angulo=ANGULO_QUINA):
+    """Malha lisa (2026-11-30, item 2 da prioridade: "malha cheia de quinas"). Antes ~40% das faces da farda (e ~2/3 nos
+    LODs, porque a reducao cria faces novas chapadas) saiam sem suavizacao e o corpo parecia facetado. Agora toda face
+    e lisa e so as arestas com dobra acima do angulo ficam marcadas como quina (o FBX leva as normais assim)."""
+    lim = math.radians(angulo)
+    for f in bm.faces:
+        f.smooth = True
+    n = 0
+    for e in bm.edges:
+        quina = (not e.is_manifold) or (e.is_contiguous and e.calc_face_angle(0.0) > lim)
+        e.smooth = not quina
+        n += quina
+    return n
+
+
 def fazer_lod(ob, ratio, nome):
     if ratio >= 1.0:
         me = ob.data.copy()
@@ -816,6 +896,7 @@ def fazer_lod(ob, ratio, nome):
     bm = bmesh.new()
     bm.from_mesh(me)
     bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
+    suavizar(bm)
     bm.to_mesh(me)
     bm.free()
     lod = bpy.data.objects.new(nome, me)
@@ -885,6 +966,13 @@ def exportar_nacao(nac):
     dados_textura(ob, nac)
     material_unico(ob, nac)
     limpar_pesos(ob)
+    if CORPO_NOVO is not None:
+        pele_corpo_novo(ob)
+    # ossos novos (2026-11-30): spine_04 e torcao do braco/antebraco recebem parte dos pesos antigos
+    sys.path.insert(0, os.path.join(AQUI, "..", "animacoes"))
+    import ossos_novos
+    ossos_novos.adicionar_ossos(arm)
+    ossos_novos.dividir_pesos(ob, arm)
     os.makedirs(EXPORT, exist_ok=True)
     info = {}
     base = None

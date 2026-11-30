@@ -193,7 +193,7 @@ void AEAWBotController::TickRanged(AEAWCharacter* Me, AEAWCharacter* Target, flo
 // ---------------------------------------------------------------------------
 void AEAWBotController::TickCharge(AEAWCharacter* Me, AEAWCharacter* Target, float Distance, float Now)
 {
-	const EEAWWeapon Melee = PreferBayonet == 1 ? EEAWWeapon::Mosquete : Me->SecondaryWeapon;
+	const EEAWWeapon Melee = PreferBayonet == 1 ? EEAWWeapon::Mosquete : Me->bBotFists ? EEAWWeapon::Desarmado : Me->SecondaryWeapon;
 	if (Me->CurrentWeapon != Melee && Melee != EEAWWeapon::Mosquete)
 	{
 		Me->ServerEquip(Melee);
@@ -286,6 +286,14 @@ void AEAWBotController::TickMelee(AEAWCharacter* Me, AEAWCharacter* Target, floa
 					MyCombat->RequestBlockHold(true);
 					BlockReleaseTime = Now + FMath::FRandRange(0.8f, 1.8f);
 				}
+				ComboClicksLeft = 0;
+				return;
+			}
+			// Sem defender: as vezes esquiva (para tras ou de lado). Nunca do golpe especial (o teste dele precisa acertar).
+			if (TheirCombat->GetDirection() != EAttackDirection::Special && FMath::FRand() < DodgeChance)
+			{
+				const float Roll = FMath::FRand();
+				MyCombat->RequestDodge(Roll < 0.5f ? EAWLado::Tras : Roll < 0.75f ? EAWLado::Esq : EAWLado::Dir);
 				ComboClicksLeft = 0;
 				return;
 			}

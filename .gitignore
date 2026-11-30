@@ -30,3 +30,22 @@ Modelos/ex/
 # Fardas: dados intermediarios gerados pelo gerar_fardas.py (refazer rodando o script)
 Modelos/fardas/dados/
 Modelos/fardas/__pycache__/
+
+# Corpo humano: dados intermediarios gerados pelo preparar_corpo.py (refazer rodando o script)
+Modelos/corpo/dados/
+# Referencias do usuario (T-pose original de 100 MB e material de estudo)
+referencia/
+
+# Animacoes de combate: FBX de ~250 MB, refazer com Modelos/animacoes/combate_completo.py (gerar + exportar)
+Modelos/Export/AS_Combate.fbx
+Modelos/animacoes/dados/
+
+# Backups feitos antes de mudar o esqueleto (2026-11-30) — copia local, nao vai para o Git
+backup_antes_torcao_*/
+# Imagens de efeitos de terceiros (so estudo visual); a nota do cofre descreve cada uma
+splater/
+gamewarlog/gamewar/Referências/imagens/sangue/
+# Python
+__pycache__/
+# Relatorio gerado dos arquivos da referencia (estudo; refazer com ferramentas/psk_psa_report.py)
+ferramentas/relatorio_teste/

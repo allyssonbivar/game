@@ -9,7 +9,8 @@ atualizado: 2026-11-26
 | Este cofre (Obsidian) | `Desktop\Projeto\game\gamewarlog\gamewar\` |
 | Projeto Unreal (C++) | `Desktop\Projeto\game\EmpiresAtWar\` |
 | Personagem e animações | `Desktop\Projeto\game\Modelos\Soldado.blend` |
-| FBX exportado para o Unreal | `Desktop\Projeto\game\Modelos\Export\SK_Soldado.fbx` |
+| FBX exportado para o Unreal | `Desktop\Projeto\game\Modelos\Export\SK_Soldado.fbx` (+ `SK_Arma_*`, `SK_Peca_*` do corpo antigo) — gerados por `Modelos\animacoes\ossos_novos.py -- exportar` |
+| Ossos novos (spine_04, torção) — criar, pesos, prévia, medida | `Modelos\animacoes\ossos_novos.py` (`aplicar`, `exportar`, `ossos`, `previa`, `medir`); no jogo `EAWAnimInstance::ApplyTwistBones` |
 | Script de importação no Unreal | `EmpiresAtWar\Scripts\import_soldado.py` |
 | Física do esqueleto (rodar após reimportar) | `EmpiresAtWar\Scripts\refazer_fisica.py` → `Source\EmpiresAtWar\Tools\EAWEditorTools.cpp` |
 | Peças do desmembramento | Blender → `Modelos\Export\SK_Peca_*.fbx` → `Scripts\import_pecas.py` → `/Game/Personagem/Pecas` |
@@ -49,4 +50,12 @@ atualizado: 2026-11-26
 | Ferramentas C++ do terreno/grama | `Source\EmpiresAtWar\Tools\EAWEditorTools.cpp` (`CriarTerreno`, `CriarMaterialTerreno`, `CriarMaterialGrama`, `CriarTipoGrama`, `ConstruirMapasGrama`) |
 | Medir o peso da grama | `EmpiresAtWar\Teste_Grama.bat` → `Source\EmpiresAtWar\Tools\EAWBench.cpp` (`-EAWBench=`) |
 | Texturas do Starter Content (Epic, livres) | `EmpiresAtWar\Content\StarterContent\Textures\` (só as usadas) |
+| T-pose humano do usuário (original, 1,5 M triângulos) | `Desktop\Projeto\game\referencia\chagecharacter\T-Pose.obj` (fora do Git) |
+| Corpo humano novo (escala, malha leve, UV, bake, pele, pesos) | `Modelos\corpo\preparar_corpo.py` (alto → leve 10000 → bake → pele → pesos calor) → `Modelos\corpo\dados\` (fora do Git): `corpo_pesos.blend`, `T_Corpo_C/N/ORM.png`, `T_Olho_C.png` |
+| Texturas do corpo para o Unreal | `EmpiresAtWar\Texturas\Corpo\` (T_Corpo_C/N/ORM, T_Olho_C) → `/Game/Personagem/Fardas/M_Pele`, `M_Olho` (pelo `import_fardas.py`) |
 | Referência da cabeça esfacelada (só estudo, fora do Git) | `Modelos\ex\esfacela.mp4`; morte sem cabeça: `Modelos\ex\DyingWithouthead.fbx` |
+| Todas as animações de ataque e defesa (armas brancas e desarmado) | `Modelos\animacoes\combate_completo.py` (etapas `gerar`, `exportar`, `folha`; comando no cabeçalho) → `Modelos\animacoes\dados\Combate.blend` + `relatorio.json` + `folhas\` (fora do Git, refazer rodando) |
+| FBX das animações de combate | `Modelos\Export\AS_Combate.fbx` |
+| Importar as animações de combate no Unreal | `EmpiresAtWar\Scripts\import_combate.py` (editor fechado) → `/Game/Personagem/Combate` (não mexe no resto) |
+| Vitrine de animações no jogo (foto de cada uma) | `-EAWVitrine=Faca_,Machado_Corte` → `EAWGameMode::SetupVitrine/VitrineStep` + `AEAWCharacter::VitrinePose` → `Saved\Testes\vitrine\` |
+| Catálogo das animações de referência (só estudo) | [[Animações de combate - catálogo]]; fontes em `Desktop\Projeto\game\referencia\Modelos\animacoes` e `referencia\relatorio\relatorio_teste` |

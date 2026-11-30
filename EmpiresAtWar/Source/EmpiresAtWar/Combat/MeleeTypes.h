@@ -16,8 +16,30 @@ enum class EMeleeState : uint8
 	Feint,          // finta: cancelou o golpe na preparacao
 	Stunned,        // golpe defendido / guarda quebrada
 	Incapacitated,  // ferido demais para lutar, ou morto
-	Block           // defesa segurada (botao direito apertado depois da janela do parry): anda devagar, bloqueia sem contra-ataque
+	Block,          // defesa segurada (botao direito apertado depois da janela do parry): anda devagar, bloqueia sem contra-ataque
+	Dodge           // esquiva (Alt + direcao): passo rapido; nos primeiros 35% os golpes nao pegam
 };
+
+/** Por que o estado comecou: escolhe a animacao de defesa/reacao (replicado junto com o estado). */
+UENUM(BlueprintType)
+enum class EMeleeReaction : uint8
+{
+	None,
+	Parried,      // o golpe foi aparado: quem atacou ricocheteia (Bloqueado)
+	GuardBroken,  // defendeu sem stamina: guarda quebrada (Defesa_Quebrada)
+	Kicked,       // levou chute/empurrao: atordoado (ReactDir = lado)
+	Hit,          // levou golpe e ficou de pe: reacao (ReactDir = lado)
+	BlockImpact,  // a defesa segurou o golpe: impacto na guarda (ReactDir = Alta/Esq/Dir/Estocada)
+	Deflect,      // parry no tempo certo (primeira metade da janela): desvio
+	Dodge         // esquiva (ReactDir = lado)
+};
+
+/** Lados para reacoes e esquivas: 0 frente, 1 tras, 2 esquerda, 3 direita. Impacto na guarda: 0 alta, 1 esq, 2 dir, 3 estocada. */
+namespace EAWLado
+{
+	static constexpr uint8 Frente = 0, Tras = 1, Esq = 2, Dir = 3;
+	static constexpr uint8 Alta = 0, ImpEsq = 1, ImpDir = 2, Estocada = 3;
+}
 
 UENUM(BlueprintType)
 enum class EAttackDirection : uint8
@@ -176,11 +198,34 @@ struct FMeleeWeaponConfig
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combo")
 	float ComboQueueFromReleaseAlpha = 0.35f;
 
-	/** Golpe final do combo (3o clique, ou 2 cliques + E): mais pesado - dano x1,35, preparacao x1,1. */
+	/** Sequencia como a da referencia (AOCMeleeWeapon): ate 10 golpes encadeados, alternando lados; sem golpe final.
+	 *  (Os dois campos abaixo ficaram do combo antigo de 3 golpes e nao sao mais usados.) */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combo")
-	float ComboFinisherDamageMult = 1.35f;
+	float ComboFinisherDamageMult = 1.0f;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combo")
-	float ComboFinisherWindupMult = 1.1f;
+	float ComboFinisherWindupMult = 1.0f;
+	/** Defesa segurada (anda devagar enquanto segura). Na referencia a defesa normal NAO segura: dura o tempo da defesa e
+	 *  volta (a segurada e outro comando). Desligada por padrao, como a referencia. */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combo")
+	bool bAllowHeldBlock = false;
+	/** Golpe pelas costas: dano multiplicado (regra da referencia, fBackstabModifier; o valor e nosso). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combo")
+	float BackstabDamageMult = 1.5f;
+	/** Defesa quebrada por falta de vigor: perde tudo e recupera isto na hora (referencia: 30). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combo")
+	float GuardBreakStaminaRefund = 30.f;
+	/** Quantos golpes seguidos no maximo (referencia: 10). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combo")
+	int32 MaxComboCount = 10;
+	/** O mesmo golpe repete no maximo isto na sequencia (referencia: 3; corte da esquerda e da direita sao o mesmo golpe). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combo")
+	int32 MaxIdenticalCombo = 3;
+	/** Vigor que precisa ter para encadear mais um golpe (referencia: 10). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combo")
+	float ComboStaminaRequired = 10.f;
+	/** Vigor perdido ao errar um golpe (regra da referencia; o valor dela fica nas classes de personagem, que nao temos: este e o nosso). */
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Combo")
+	float MissStaminaPenalty = 10.f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Pose")
 	FMeleePose GuardPose = FMeleePose(FVector(0.f, 0.f, 0.f), FRotator(55.f, -10.f, 0.f));
@@ -235,7 +280,10 @@ struct FMeleeWeaponConfig
 		Special.Recovery = 0.95f;
 		Special.StaminaCost = 25.f;
 		Special.BaseDamage = 150.f;   // atravessa o tronco: fatal (LethalEnergyThreshold = 150)
-		Attacks.Add(EAttackDirection::Special, Special);
+		// CONGELADO (decisao do usuario, 2026-11-30): sem golpe especial, como a referencia (ela nao tem). Todo o codigo do
+		// especial continua no projeto (carga, conducao da faca, efeitos, animacoes AS_*_Especial); para voltar, descomentar
+		// a linha abaixo. Sem a entrada, HasSpecial() e falso em todas as armas e o comando nao faz nada.
+		// Attacks.Add(EAttackDirection::Special, Special);
 
 		// Fase 2 do combate (2026-11-26).
 		FMeleeAttackSpec Sprint = Over;
@@ -290,4 +338,11 @@ struct FMeleeStateRep
 	/** Passo do combo deste golpe: 0 = 1o golpe, 1 = 2o, 2 = golpe final. */
 	UPROPERTY()
 	uint8 ComboStep = 0;
+
+	/** Motivo do estado (defesas e reacoes) e o lado/direcao dele. */
+	UPROPERTY()
+	EMeleeReaction Reaction = EMeleeReaction::None;
+
+	UPROPERTY()
+	uint8 ReactDir = 0;
 };

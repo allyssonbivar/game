@@ -120,13 +120,92 @@ def importar_malha(arquivo, destino, nome):
     return lib.load_asset(destino + "/" + nome)
 
 
+# ---- pele e olho do corpo humano novo (Modelos/corpo -> Texturas/Corpo), 2026-11-28
+TEX_CORPO = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Texturas", "Corpo"))
+
+
+def importar_textura_corpo(nome, tipo):
+    t = unreal.AssetImportTask()
+    t.filename = os.path.join(TEX_CORPO, nome + ".png")
+    t.destination_path = DEST
+    t.destination_name = nome
+    t.automated = True
+    t.replace_existing = True
+    t.save = True
+    tools.import_asset_tasks([t])
+    tex = lib.load_asset(DEST + "/" + nome)
+    if tex is None:
+        return None
+    if tipo == "N":
+        tex.set_editor_property("srgb", False)
+        tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_NORMALMAP)
+        tex.set_editor_property("flip_green_channel", True)    # normal assado no Blender (padrão OpenGL)
+    elif tipo == "ORM":
+        tex.set_editor_property("srgb", False)
+        tex.set_editor_property("compression_settings", unreal.TextureCompressionSettings.TC_MASKS)
+    tex.set_editor_property("lod_group", unreal.TextureGroup.TEXTUREGROUP_CHARACTER)
+    lib.save_loaded_asset(tex)
+    return tex
+
+
+def material_pele():
+    if not os.path.exists(os.path.join(TEX_CORPO, "T_Corpo_C.png")):
+        return None
+    c = importar_textura_corpo("T_Corpo_C", "C")
+    n = importar_textura_corpo("T_Corpo_N", "N")
+    o = importar_textura_corpo("T_Corpo_ORM", "ORM")
+    m = tools.create_asset("M_Pele", DEST, unreal.Material, unreal.MaterialFactoryNew())
+    m.set_editor_property("used_with_skeletal_mesh", True)
+    ec = expr(m, unreal.MaterialExpressionTextureSample, -600, -200); ec.set_editor_property("texture", c)
+    en = expr(m, unreal.MaterialExpressionTextureSample, -600, 100); en.set_editor_property("texture", n)
+    en.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+    eo = expr(m, unreal.MaterialExpressionTextureSample, -600, 400); eo.set_editor_property("texture", o)
+    eo.set_editor_property("sampler_type", unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
+    mel.connect_material_property(ec, "RGB", unreal.MaterialProperty.MP_BASE_COLOR)
+    mel.connect_material_property(en, "RGB", unreal.MaterialProperty.MP_NORMAL)
+    mel.connect_material_property(eo, "R", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+    mel.connect_material_property(eo, "G", unreal.MaterialProperty.MP_ROUGHNESS)
+    esp = expr(m, unreal.MaterialExpressionConstant, -300, 650); esp.set_editor_property("r", 0.35)
+    mel.connect_material_property(esp, "", unreal.MaterialProperty.MP_SPECULAR)
+    mel.recompile_material(m)
+    lib.save_loaded_asset(m)
+    return m
+
+
+def material_olho():
+    if not os.path.exists(os.path.join(TEX_CORPO, "T_Olho_C.png")):
+        return None
+    c = importar_textura_corpo("T_Olho_C", "C")
+    m = tools.create_asset("M_Olho", DEST, unreal.Material, unreal.MaterialFactoryNew())
+    m.set_editor_property("used_with_skeletal_mesh", True)
+    ec = expr(m, unreal.MaterialExpressionTextureSample, -600, -200); ec.set_editor_property("texture", c)
+    mel.connect_material_property(ec, "RGB", unreal.MaterialProperty.MP_BASE_COLOR)
+    r = expr(m, unreal.MaterialExpressionConstant, -300, 200); r.set_editor_property("r", 0.08)
+    mel.connect_material_property(r, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    mel.recompile_material(m)
+    lib.save_loaded_asset(m)
+    return m
+
+
+M_PELE = material_pele()
+M_OLHO = material_olho()
+
+
 def por_material(mesh, mi):
+    """Cada slot recebe o material pelo nome: farda -> instância da nação; pele e olho -> M_Pele / M_Olho."""
     mats = mesh.get_editor_property("materials")
     novos = []
     for sm in mats:
-        sm.set_editor_property("material_interface", mi)
+        nome = str(sm.get_editor_property("material_slot_name"))
+        if "Pele" in nome and M_PELE:
+            sm.set_editor_property("material_interface", M_PELE)
+        elif "Olho" in nome and M_OLHO:
+            sm.set_editor_property("material_interface", M_OLHO)
+        else:
+            sm.set_editor_property("material_interface", mi)
         novos.append(sm)
     mesh.set_editor_property("materials", novos)
+    unreal.log("FARDAS: slots %s" % [str(s.get_editor_property("material_slot_name")) for s in novos])
 
 
 mestre = material_mestre()

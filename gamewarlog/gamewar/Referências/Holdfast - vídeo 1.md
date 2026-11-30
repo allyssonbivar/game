@@ -9,15 +9,15 @@ Vídeo de 4 min 2 s, 30 fps, 1280×720. Cenário da Revolução Americana. Tem *
 **Uso:** referência de tempo, sensação e organização. Não copiar poses, modelos nem animações. Ver [[Combinados]].
 
 ## Trechos do vídeo
-| Tempo | O que acontece |
-|---|---|
+| Tempo     | O que acontece                                                                                                             |
+| --------- | -------------------------------------------------------------------------------------------------------------------------- |
 | 0:02–1:59 | Menus: escolha de facção, classe e farda (infantaria de linha, sapador, artilharia, cavalaria, porta-bandeira, músicos...) |
-| 2:00–2:02 | Mapa para escolher onde nascer |
-| 2:03–2:20 | 1ª pessoa: mira pelo cano, disparo, nuvem de fumaça, **círculo de recarga** na tela |
+| 2:00–2:02 | Mapa para escolher onde nascer                                                                                             |
+| 2:03–2:20 | 1ª pessoa: mira pelo cano, disparo, nuvem de fumaça, **círculo de recarga** na tela                                        |
 | 2:24–2:57 | Corrida em 1ª pessoa; morte de inimigo na ponte (2:45); recarga com vareta (2:46); gestos de comando com a mão (2:47–2:52) |
-| 2:59–3:26 | 3ª pessoa: corrida em trilha |
-| 3:26–3:30 | **Morte do jogador**, câmera da morte, mapa de renascimento |
-| 3:31–3:57 | 3ª pessoa no acampamento; disparo de mosquete visto de trás com fumaça |
+| 2:59–3:26 | 3ª pessoa: corrida em trilha                                                                                               |
+| 3:26–3:30 | **Morte do jogador**, câmera da morte, mapa de renascimento                                                                |
+| 3:31–3:57 | 3ª pessoa no acampamento; disparo de mosquete visto de trás com fumaça                                                     |
 
 ## Mortes e corpos
 - **Queda instantânea (ragdoll):** o inimigo na ponte é atingido, abre os braços e está no chão em **0,2–0,4 s**. Não há animação de queda dedicada.

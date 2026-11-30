@@ -6,7 +6,7 @@
 
 UWoundComponent::UWoundComponent()
 {
-	PrimaryComponentTick.bCanEverTick = false;
+	PrimaryComponentTick.bCanEverTick = true;   // volta da vida (so no servidor)
 	SetIsReplicatedByDefault(true);
 }
 
@@ -27,6 +27,7 @@ void UWoundComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutL
 	DOREPLIFETIME(UWoundComponent, NonVitalWounds);
 	DOREPLIFETIME(UWoundComponent, WoundedRegionBits);
 	DOREPLIFETIME(UWoundComponent, LastRegion);
+	DOREPLIFETIME(UWoundComponent, Health);
 }
 
 void UWoundComponent::HandlePointDamage(AActor* DamagedActor, float Damage, AController* InstigatedBy, FVector HitLocation,
@@ -50,13 +51,39 @@ EWoundLife UWoundComponent::ApplyImpact(EBodyRegion Region, float Damage)
 	{
 		return Life;
 	}
-	if (Life == EWoundLife::Dead || Damage < MinWoundDamage)
+	if (Life == EWoundLife::Dead || Damage <= 0.f || (!bUseHealthPool && Damage < MinWoundDamage))
 	{
+		return Life;
+	}
+
+	// Teste -EAWBotImortal: o bot registra o golpe mas nao fica ferido (para medir todas as direcoes de ataque).
+	static const bool bBotImmortal = FParse::Param(FCommandLine::Get(), TEXT("EAWBotImortal"));
+	const APawn* OwnerPawn = Cast<APawn>(GetOwner());
+	if (bBotImmortal && OwnerPawn && !OwnerPawn->IsPlayerControlled())
+	{
+		UE_LOG(LogEAWCombat, Log, TEXT("%s ferido (imortal, teste): regiao=%d dano=%.1f"), *GetOwner()->GetName(), static_cast<int32>(Region), Damage);
 		return Life;
 	}
 
 	const EWoundLife OldLife = Life;
 	LastRegion = Region;
+
+	if (bUseHealthPool)
+	{
+		// Vida como a referencia: tira da barra; zerou = morto. Bala de energia muito alta continua matando na hora.
+		Health = Damage >= LethalEnergyThreshold ? 0.f : FMath::Max(0.f, Health - Damage);
+		LastDamageTime = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.f;   // pausa a volta da vida (4 s)
+		WoundedRegionBits |= static_cast<uint8>(1u << static_cast<uint8>(Region));
+		Life = Health <= 0.f ? EWoundLife::Dead : EWoundLife::Wounded;
+		UE_LOG(LogEAWCombat, Log, TEXT("%s ferido: regiao=%d dano=%.1f vida=%.0f/%.0f estado=%d"),
+			*GetOwner()->GetName(), static_cast<int32>(Region), Damage, Health, MaxHealth, static_cast<int32>(Life));
+		OnWounded.Broadcast(Region, Damage, Life);
+		if (Life != OldLife)
+		{
+			OnRep_Life(OldLife);
+		}
+		return Life;
+	}
 
 	const bool bVitalHit = UBodyRegionLibrary::IsVitalRegion(Region) && Damage >= VitalDamageThreshold;
 	const bool bLethalEnergy = Damage >= LethalEnergyThreshold;
@@ -88,8 +115,32 @@ bool UWoundComponent::HasWound(EBodyRegion Region) const
 	return (WoundedRegionBits & static_cast<uint8>(1u << static_cast<uint8>(Region))) != 0;
 }
 
+void UWoundComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	if (!bUseHealthPool || !GetOwner() || !GetOwner()->HasAuthority() || Life != EWoundLife::Wounded || !GetWorld())
+	{
+		return;
+	}
+	const float Now = GetWorld()->GetTimeSeconds();
+	if (Now - LastDamageTime < HealthRegenDelay || Now < NextRegenTime)
+	{
+		return;
+	}
+	NextRegenTime = Now + HealthRegenInterval;
+	Health = FMath::Min(MaxHealth, Health + HealthRegenAmount);
+	if (Health >= MaxHealth)
+	{
+		const EWoundLife OldLife = Life;
+		Life = EWoundLife::Healthy;
+		WoundedRegionBits = 0;
+		OnRep_Life(OldLife);
+	}
+}
+
 void UWoundComponent::ResetWounds()
 {
+	Health = MaxHealth;
 	const EWoundLife OldLife = Life;
 	Life = EWoundLife::Healthy;
 	NonVitalWounds = 0;

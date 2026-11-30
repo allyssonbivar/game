@@ -248,6 +248,10 @@ void UEAWFirearmComponent::HandleBallHit(const FHitResult& Hit, const FVector& V
 		case EBodyRegion::Torso: Damage = Energy > 400.f ? 160.f : 45.f; break;
 		default:                 Damage = Energy > 150.f ? 45.f : 15.f; break;
 		}
+		if (const AEAWCharacter* Shooter = Cast<AEAWCharacter>(GetOwner()))
+		{
+			if (Shooter->Nacao == Victim->Nacao) Damage *= 0.5f;   // colega de time: metade (referencia)
+		}
 		if (Victim->GetWounds() && Victim->GetWounds()->GetLife() != EWoundLife::Dead)
 		{
 			if (Region == EBodyRegion::Neck && Damage >= 200.f)

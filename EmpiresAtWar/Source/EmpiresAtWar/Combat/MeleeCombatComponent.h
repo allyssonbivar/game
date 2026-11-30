@@ -49,10 +49,10 @@ public:
 	float MaxStamina = 100.f;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stamina")
-	float StaminaRegenPerSecond = 18.f;
+	float StaminaRegenPerSecond = 3.72f;   // referencia (AOCNPC_New): 3 passos/s x 1,24
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Stamina")
-	float StaminaRegenDelay = 0.8f;
+	float StaminaRegenDelay = 1.5f;   // referencia: 1,5 s depois de gastar
 
 	/** Desenha a lamina e os acertos (para testar). */
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Debug")
@@ -109,6 +109,19 @@ public:
 	bool IsBlocking() const { return Rep.State == EMeleeState::Block; }
 	/** Combo: 0 = 1o golpe, 1 = 2o, 2 = golpe final (3o clique ou 2 cliques + E). */
 	uint8 GetComboStep() const { return Rep.ComboStep; }
+	/** Tempo da preparacao no meio do combo vindo da animacao de transicao (a da referencia dura a transicao + 0,1 s).
+	 *  O personagem devolve a duracao da ponte "golpe anterior -> este"; 0 = usa o ComboWindup da arma. */
+	TFunction<float(EAttackDirection, uint8)> ComboWindupFromAnim;
+	EMeleeReaction GetReaction() const { return Rep.Reaction; }
+	uint8 GetReactDir() const { return Rep.ReactDir; }
+	uint8 GetSerial() const { return Rep.Serial; }
+	/** Esquiva: Dir = EAWLado (0 frente, 1 tras, 2 esq, 3 dir). Custa stamina; ha um intervalo entre esquivas. */
+	void RequestDodge(uint8 Dir);
+	static constexpr float DodgeTime = 0.55f;
+	static constexpr float DodgeStaminaCost = 18.f;
+	static constexpr float DodgeInvulnerableAlpha = 0.35f;
+	/** Pode carregar o golpe especial com esta arma (desarmado nao tem). */
+	bool HasSpecial() const { return GetConfig().Attacks.Contains(EAttackDirection::Special); }
 	bool IsCharging() const { return Rep.State == EMeleeState::Windup && Rep.Direction == EAttackDirection::Special; }
 	/** 0..1 da carga do golpe especial. */
 	float GetChargeAlpha() const;
@@ -133,6 +146,10 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Combate")
 	float GetStamina() const { return Stamina; }
+	/** O dono esta correndo (o personagem avisa a cada quadro): o vigor nao volta correndo (referencia). */
+	bool bOwnerSprinting = false;
+	/** Gasta vigor fora de golpe/defesa (correr: 2 por segundo na referencia). Pausa a volta como qualquer gasto. */
+	void DrainStamina(float Amount);
 
 	UFUNCTION(BlueprintPure, Category = "Combate")
 	bool HasRiposte() const;
@@ -175,6 +192,11 @@ protected:
 
 	UFUNCTION(Server, Reliable, WithValidation)
 	void ServerBlockHold(bool bHold);
+
+	UFUNCTION(Server, Reliable, WithValidation)
+	void ServerDodge(uint8 Dir);
+	void HandleDodge(uint8 Dir);
+	float DodgeReadyTime = 0.f;
 	void HandleBlockHold(bool bHold);
 
 	void HandleChargeStart();
@@ -190,7 +212,13 @@ protected:
 	void HandleAttack(EAttackDirection Direction);
 	void HandleParry();
 	void HandleFeint();
-	void EnterState(EMeleeState NewState, EAttackDirection Direction, float Duration);
+	void EnterState(EMeleeState NewState, EAttackDirection Direction, float Duration, EMeleeReaction Reaction = EMeleeReaction::None, uint8 ReactDir = 0);
+public:
+	/** De que lado do defensor esta o atacante (EAWLado: frente, tras, esq, dir). */
+	static uint8 SideOf(const AActor* Defender, const AActor* Attacker);
+	/** Onde o golpe bate na guarda (EAWLado: alta, esq, dir, estocada). */
+	static uint8 ImpactDirOf(EAttackDirection AttackDir, bool bMusketAttacker);
+protected:
 	void OnStateFinished();
 	void StartWindup(EAttackDirection Direction, float WindupTime);
 	void TraceBlade();
@@ -228,6 +256,13 @@ protected:
 
 	// So no servidor
 	bool bComboQueued = false;
+	/** Clique que nao pode encadear (vigor, mesmo golpe 3x, estocada-estocada): fica guardado e sai como golpe novo assim
+	 *  que a volta do golpe termina (antes era ignorado e a sequencia parecia travar). */
+	bool bFreshQueued = false;
+	/** Quantas vezes seguidas o mesmo golpe veio na sequencia (limite MaxIdenticalCombo). */
+	uint8 ComboSameCount = 1;
+	/** A sequencia pode continuar com este golpe? (regras da referencia: maximo, repeticao, estocada, vigor) */
+	bool CanChainCombo(EAttackDirection Direction) const;
 	bool bBlockHeld = false;   // jogador segurando o botao de defesa
 	bool bChargeFromCombo = false;   // a carga do especial comecou no meio de um combo (soltou cedo = continua o combo)
 	uint8 ChargeComboStep = 0;
