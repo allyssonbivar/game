@@ -64,6 +64,21 @@ void AEAWBotController::Tick(float DeltaSeconds)
 		return;
 	}
 
+	// Teste das mortes por direcao: -EAWBotGiro=graus deixa o bot parado e virado (0 = de frente para o alvo, 180 = de costas,
+	// 90 = alvo a esquerda dele, -90 = a direita); -EAWBotAgachado o deixa agachado.
+	static float Giro = 0.f;
+	static const bool bGiro = FParse::Value(FCommandLine::Get(), TEXT("EAWBotGiro="), Giro);
+	static const bool bAgachado = FParse::Param(FCommandLine::Get(), TEXT("EAWBotAgachado"));
+	if (bAgachado && !Me->bIsCrouched && Me->CanCrouchWithWeapon())
+	{
+		Me->Crouch();
+	}
+	if (bGiro)
+	{
+		ClearFocus(EAIFocusPriority::Gameplay);
+		SetControlRotation((Target->GetActorLocation() - Me->GetActorLocation()).GetSafeNormal2D().Rotation() + FRotator(0.f, Giro, 0.f));
+		return;
+	}
 	SetFocus(Target);
 	if (bPassive)
 	{

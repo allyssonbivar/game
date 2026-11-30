@@ -5,6 +5,8 @@ atualizado: 2026-11-30
 # Efeitos de sangue no impacto (Blood Impact Effect) — referência visual do usuário, 2026-11-30
 
 > **Decisão do usuário:** só documentar agora; **como fazer** fica para a próxima prioridade (a definir junto).
+>
+> **Atualização (2026-11-30, pedido do usuário):** feito o **fio escorrendo** do ferimento até o chão com poça, a **marca de ferimento** no corpo e a **mancha na farda** nas mortes → [[Mortes animadas e agonia (Mixamo)]]. O resto da lista abaixo continua para depois.
 
 Imagens em `Desktop\Projeto\game\splater` (cópia em `Referências/imagens/sangue/01–04.png`). São **referência visual** (estilo, quantidade, forma), feitas num boneco de teste; não copiar arquivos, texturas ou malhas de pacote nenhum — o nosso é feito do zero (ou um pacote com licença conferida, se o usuário decidir).
 

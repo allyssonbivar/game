@@ -1,4 +1,5 @@
 #include "EAWCharacter.h"
+#include "Components/DecalComponent.h"
 #include "EAWBotController.h"
 #include "EAWGameMode.h"
 #include "EmpiresAtWar.h"
@@ -232,6 +233,12 @@ AEAWCharacter::AEAWCharacter()
 	EAW_ANIM(AnimMAparoEsq, "AS_Mosquete_AparoEsq"); EAW_ANIM(AnimMAparoEsqFP, "AS_Mosquete_AparoEsq_FP");
 	EAW_ANIM(AnimMortePescoco, "AS_Morte_Pescoco");
 	EAW_ANIM(AnimMorteEspecial, "AS_Morte_Especial");
+#define EAW_MORTE(Var, Name) { static ConstructorHelpers::FObjectFinderOptional<UAnimSequence> F(TEXT("/Game/Personagem/Mortes/" Name "." Name)); Var = F.Get(); }
+	EAW_MORTE(AnimMorteFrente, "AS_Morte_Frente"); EAW_MORTE(AnimMorteCostas, "AS_Morte_Costas");
+	EAW_MORTE(AnimMorteEsq, "AS_Morte_Esq"); EAW_MORTE(AnimMorteDireita, "AS_Morte_Dir");
+	EAW_MORTE(AnimMorteAgachado, "AS_Morte_Agachado"); EAW_MORTE(AnimMorteAgachadoFrente, "AS_Morte_AgachadoCabeca");
+	EAW_MORTE(AnimAgoniaQueda, "AS_Agonia_QuedaOmbro"); EAW_MORTE(AnimAgoniaLaco, "AS_Agonia_Contorcendo");
+#undef EAW_MORTE
 	EAW_ANIM(AnimSabreEspecial, "AS_Sabre_Especial"); EAW_ANIM(AnimSabreEspecialFP, "AS_Sabre_Especial_FP");
 	EAW_ANIM(AnimMEspecial, "AS_Mosquete_Especial"); EAW_ANIM(AnimMEspecialFP, "AS_Mosquete_Especial_FP");
 	EAW_ANIM(AnimMBloqueado, "AS_Mosquete_Bloqueado"); EAW_ANIM(AnimMBloqueadoFP, "AS_Mosquete_Bloqueado_FP");
@@ -705,6 +712,15 @@ void AEAWCharacter::Tick(float DeltaSeconds)
 void AEAWCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 {
 	Super::SetupPlayerInputComponent(PlayerInputComponent);
+#if !UE_BUILD_SHIPPING
+	// Teclas de teste da fase 1 (pedido do usuario): bala de canhao saindo de um cubo contra o soldado mais perto.
+	PlayerInputComponent->BindAction("TesteCanhaoPernaE", IE_Pressed, this, &AEAWCharacter::TesteCanhaoPernaE);   // G
+	PlayerInputComponent->BindAction("TesteCanhaoPernaD", IE_Pressed, this, &AEAWCharacter::TesteCanhaoPernaD);   // H
+	PlayerInputComponent->BindAction("TesteCanhaoBracoE", IE_Pressed, this, &AEAWCharacter::TesteCanhaoBracoE);   // J
+	PlayerInputComponent->BindAction("TesteCanhaoBracoD", IE_Pressed, this, &AEAWCharacter::TesteCanhaoBracoD);   // K
+	PlayerInputComponent->BindAction("TesteCanhaoCabeca", IE_Pressed, this, &AEAWCharacter::TesteCanhaoCabeca);   // L
+	PlayerInputComponent->BindAction("TesteCanhaoTronco", IE_Pressed, this, &AEAWCharacter::TesteCanhaoTronco);   // Ç (ABNT2)
+#endif
 
 	PlayerInputComponent->BindAxis("MoveForward", this, &AEAWCharacter::MoveForward);
 	PlayerInputComponent->BindAxis("MoveRight", this, &AEAWCharacter::MoveRight);
@@ -1219,6 +1235,15 @@ void AEAWCharacter::HandleImpact(FVector Location, EBodyRegion Region, bool bPar
 		const bool bVital = Region == EBodyRegion::Head || Region == EBodyRegion::Neck;
 		const bool bFistHit = CurrentWeapon == EEAWWeapon::Desarmado;   // soco: pouco sangue e nunca arranca membro
 		AEAWBloodFX::Burst(GetWorld(), Location, Dir + FVector(0.f, 0.f, 0.25f), bFistHit ? 4 : bVital ? 40 : 25, bFistHit ? 160.f : bVital ? 420.f : 330.f, Other);
+		const bool bBlunt = bFistHit || Combat->GetDirection() == EAttackDirection::Kick || (CurrentWeapon == EEAWWeapon::Mosquete && !bBayonet);
+		Other->bLastHitBlunt = bBlunt;
+		if (!bBlunt)
+		{
+			// marca no corpo: talho (corte) ou furo largo (estocada)
+			const EAttackDirection AD = Combat->GetDirection();
+			Other->AddWoundMark(Location, Dir, NAME_None, AD == EAttackDirection::Stab ? 2
+				: (AD == EAttackDirection::Overhead || AD == EAttackDirection::Jump || AD == EAttackDirection::Sprint) ? 3 : 1);
+		}
 		// Regras do corte (decisao do usuario, 2026-11-30, como a referencia):
 		// - perna: so sabre e machado, e so golpe de corte (estocada e chute nunca cortam);
 		// - baioneta: golpes do tronco para cima (tronco, garganta, cabeca) e nao arranca membro (estocada, como a referencia).
@@ -1305,6 +1330,19 @@ void AEAWCharacter::UpdateFeel(float Dt)
 	Trauma = FMath::Max(0.f, Trauma - Dt * 1.6f);
 	DamageFlash = FMath::Max(0.f, DamageFlash - Dt * 1.4f);
 	ScreenGoreAge += Dt;
+	// Agonia animada: terminada a queda, o laco se contorcendo (comeca onde a queda termina); morto -> corpo mole.
+	if (bAnimDying && !bLimp && DeathAnimKind == Death_Agonia)
+	{
+		if (!bAgonyLoop && AnimAgoniaLaco && AnimAgoniaQueda && GetWorld()->GetTimeSeconds() - AnimDeathStart >= AnimAgoniaQueda->SequenceLength - 0.03f)
+		{
+			bAgonyLoop = true;
+			GetMesh()->PlayAnimation(AnimAgoniaLaco, true);
+		}
+		if (Wounds && Wounds->GetLife() == EWoundLife::Dead)
+		{
+			GoLimp();
+		}
+	}
 	// Agonia (todas as maquinas): caido, se contorce cada vez mais fraco (empurroes curtos nas maos, cabeca e pes).
 	if (bAnimated && Wounds && Wounds->GetLife() == EWoundLife::Incapacitated && Wounds->bUseHealthPool && GetMesh()->IsSimulatingPhysics())
 	{
@@ -1341,6 +1379,16 @@ void AEAWCharacter::UpdateFeel(float Dt)
 
 void AEAWCharacter::HandleWounded(EBodyRegion Region, float Damage, EWoundLife NewLife)
 {
+	// Agonia (membro arrancado): queda + se contorcendo no chao, animado (o valor replica junto com o estado).
+	if (HasAuthority() && Wounds->IsAgonizing() && DeathAnimKind == 0 && bAnimated && AnimAgoniaQueda && !bAnimDying
+		&& !GetMesh()->IsSimulatingPhysics())
+	{
+		DeathAnimKind = Death_Agonia;
+	}
+	if (NewLife == EWoundLife::Dead && DeathAnimKind == Death_Agonia)
+	{
+		GoLimp();
+	}
 	if (!Wounds->CanFight())
 	{
 		if (HasAuthority())
@@ -1983,6 +2031,7 @@ void AEAWCharacter::BeginDeathCommon()
 		return;
 	}
 	bDeathBegun = true;
+	DeathBeginTime = GetWorld()->GetTimeSeconds();
 	// Ao cair, o dono passa a ver o proprio corpo (os bracos de 1a pessoa somem).
 	if (bFirstPersonActive)
 	{
@@ -2010,11 +2059,46 @@ void AEAWCharacter::BeginDeathCommon()
 
 void AEAWCharacter::MarkDeathAnim(uint8 Kind)
 {
-	UAnimSequence* Anim = Kind == 1 ? AnimMortePescoco : Kind == 2 ? AnimMorteEspecial : nullptr;
+	UAnimSequence* Anim = DeathAnimFor(Kind);
 	if (HasAuthority() && bAnimated && Anim && !GetMesh()->IsSimulatingPhysics() && Wounds->CanFight())
 	{
 		DeathAnimKind = Kind;
 	}
+}
+
+UAnimSequence* AEAWCharacter::DeathAnimFor(uint8 Kind) const
+{
+	switch (Kind)
+	{
+	case Death_Pescoco: return AnimMortePescoco;
+	case Death_Especial: return AnimMorteEspecial;
+	case Death_Frente: return AnimMorteFrente;
+	case Death_Costas: return AnimMorteCostas;
+	case Death_Esq: return AnimMorteEsq;
+	case Death_Dir: return AnimMorteDireita;
+	case Death_Agachado: return AnimMorteAgachado;
+	case Death_AgachadoFrente: return AnimMorteAgachadoFrente;
+	case Death_Agonia: return AnimAgoniaQueda;
+	default: return nullptr;
+	}
+}
+
+uint8 AEAWCharacter::DeathKindForHit(const FVector& PushDir) const
+{
+	// Para onde o golpe empurra, no referencial do soldado (as animacoes caem para esse lado):
+	// empurrado para frente (golpe pelas costas) -> cai de frente; para tras (golpe de frente) -> cai de costas; lados idem.
+	const FVector D = PushDir.GetSafeNormal2D();
+	const float F = FVector::DotProduct(D, GetActorForwardVector());
+	const float R = FVector::DotProduct(D, GetActorRightVector());
+	if (bIsCrouched)
+	{
+		return F > 0.f ? Death_AgachadoFrente : Death_Agachado;   // agachado: cai para frente ou para tras
+	}
+	if (FMath::Abs(F) >= FMath::Abs(R))
+	{
+		return F > 0.f ? Death_Frente : Death_Costas;
+	}
+	return R > 0.f ? Death_Dir : Death_Esq;
 }
 
 void AEAWCharacter::ClearDeathAnimMark()
@@ -2082,6 +2166,16 @@ void AEAWCharacter::OnRep_DeathAnim()
 {
 	if (DeathAnimKind != 0)
 	{
+		if (bAnimated && !bAnimDying && GetMesh()->IsSimulatingPhysics() && GetWorld()->GetTimeSeconds() - DeathBeginTime < 0.35f
+			&& CutBone == NAME_None && HiddenBones.Num() == 0)
+		{
+			GetMesh()->SetSimulatePhysics(false);
+			GetMesh()->SetAllBodiesPhysicsBlendWeight(0.f);
+			GetMesh()->SetCollisionProfileName(TEXT("CharacterMesh"));
+			GetMesh()->SetCollisionResponseToChannel(ECC_Melee, ECR_Ignore);
+			GetMesh()->AttachToComponent(GetCapsuleComponent(), FAttachmentTransformRules::KeepRelativeTransform);
+			GetMesh()->SetRelativeLocationAndRotation(FVector(0.f, 0.f, -88.f), FRotator(0.f, -90.f, 0.f));
+		}
 		StartAnimDeath();
 	}
 	else
@@ -2092,12 +2186,15 @@ void AEAWCharacter::OnRep_DeathAnim()
 
 void AEAWCharacter::StartAnimDeath()
 {
-	UAnimSequence* DeathAnim = DeathAnimKind == 2 ? AnimMorteEspecial : AnimMortePescoco;
+	UAnimSequence* DeathAnim = DeathAnimFor(DeathAnimKind);
 	if (bAnimDying || !bAnimated || !DeathAnim || GetMesh()->IsSimulatingPhysics())
 	{
 		return;
 	}
 	bAnimDying = true;
+	bAgonyLoop = false;
+	bLimp = false;
+	AnimDeathStart = GetWorld()->GetTimeSeconds();
 	BeginDeathCommon();
 	GetCharacterMovement()->StopMovementImmediately();
 	GetCharacterMovement()->DisableMovement();
@@ -2109,6 +2206,15 @@ void AEAWCharacter::StartAnimDeath()
 	}
 	// Corpo inteiro na animacao da morte; a ultima pose fica.
 	GetMesh()->PlayAnimation(DeathAnim, false);
+	if (DeathAnimKind >= Death_Frente)
+	{
+		// Mortes do Mixamo: cai para o lado do empurrao (ou agoniza); o ferimento escorre e faz poca; o membro do golpe
+		// (bala muito forte, corte que deixa em agonia) sai mesmo com o corpo animado.
+		BleedFromWound();
+		TryDismember();
+		UE_LOG(LogEAWCombat, Log, TEXT("%s: morte animada %d (%s)"), *GetName(), (int32)DeathAnimKind, *DeathAnim->GetName());
+		return;
+	}
 	if (DeathAnimKind == 2)
 	{
 		// Golpe especial: a ferida do peito sangra pelas duas aberturas (frente e costas) no ritmo do coracao,
@@ -2152,6 +2258,8 @@ void AEAWCharacter::EndAnimDeath()
 	}
 	bAnimDying = false;
 	bDeathBegun = false;
+	bAgonyLoop = false;
+	bLimp = false;
 	AEAWBloodFX::ClearStainsOf(this);
 	GetMesh()->SetAnimationMode(EAnimationMode::AnimationBlueprint);
 	GetMesh()->SetAnimInstanceClass(UEAWAnimInstance::StaticClass());
@@ -2189,6 +2297,20 @@ void AEAWCharacter::StartRagdoll()
 		GetMesh()->SetAllBodiesBelowSimulatePhysics(TEXT("spine_01"), false, true);
 		HitReactAlpha = 0.f;
 	}
+	EnablePhysicsBody();
+	// Empurrao do golpe: o tronco e jogado para tras e o corpo cai em vez de "murchar" devagar.
+	// Cai na direcao do ultimo golpe recebido (se nao houver, para tras).
+	const FVector FallDir = LastHitDir.IsNearlyZero() ? -GetActorForwardVector() : LastHitDir;
+	HitReactAlpha = 0.f;
+	GetMesh()->SetAllBodiesBelowPhysicsBlendWeight(TEXT("spine_01"), 1.f, false, true);
+	GetMesh()->AddImpulseToAllBodiesBelow(FallDir * 280.f + FVector(0.f, 0.f, -60.f), TEXT("spine_01"), true, true);
+	// Se o golpe que derrubou acabou de chegar, o membro atingido se solta agora; o ferimento escorre.
+	TryDismember();
+	BleedFromWound();
+}
+
+void AEAWCharacter::EnablePhysicsBody()
+{
 	GetMesh()->SetCollisionProfileName(TEXT("Ragdoll"));
 	// Soldados vivos nao empurram o corpo caido (o CharacterMovement aplicava forca e o corpo "voava").
 	GetMesh()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
@@ -2206,14 +2328,45 @@ void AEAWCharacter::StartRagdoll()
 		}
 	}
 	GetMesh()->WakeAllRigidBodies();
-	// Empurrao do golpe: o tronco e jogado para tras e o corpo cai em vez de "murchar" devagar.
-	// Cai na direcao do ultimo golpe recebido (se nao houver, para tras).
-	const FVector FallDir = LastHitDir.IsNearlyZero() ? -GetActorForwardVector() : LastHitDir;
-	HitReactAlpha = 0.f;
-	GetMesh()->SetAllBodiesBelowPhysicsBlendWeight(TEXT("spine_01"), 1.f, false, true);
-	GetMesh()->AddImpulseToAllBodiesBelow(FallDir * 280.f + FVector(0.f, 0.f, -60.f), TEXT("spine_01"), true, true);
-	// Se o golpe que derrubou acabou de chegar, o membro atingido se solta agora.
-	TryDismember();
+}
+
+void AEAWCharacter::GoLimp()
+{
+	// Fim da agonia (golpe final ou 10 s): a animacao para e o corpo cai mole a partir da pose em que esta.
+	if (!bAnimDying || bLimp || !bAnimated || GetMesh()->IsSimulatingPhysics())
+	{
+		return;
+	}
+	bLimp = true;
+	GetMesh()->Stop();
+	EnablePhysicsBody();
+	GetMesh()->SetAllBodiesPhysicsBlendWeight(1.f);
+	UE_LOG(LogEAWCombat, Log, TEXT("%s: fim da agonia -> corpo mole"), *GetName());
+}
+
+void AEAWCharacter::BleedFromWound()
+{
+	// Blood Impact Effect "Drip" (2026-11-30): na morte, o ferimento do golpe/bala que matou escorre ate o chao enquanto o
+	// corpo cai e continua deitado; poca embaixo. Uma vez por morte; nao nas mortes de esfacelamento (ja tem o proprio sangue).
+	if (bWoundBled || bGoreDeath || bLastHitBlunt || !bAnimated || !AEAWBloodFX::IsGoreEnabled() || GetNetMode() == NM_DedicatedServer
+		|| DeathAnimKind == Death_Agonia || DeathAnimKind == Death_Pescoco || DeathAnimKind == Death_Especial
+		|| GetWorld()->GetTimeSeconds() - LastHitTime > 0.5f || LastHitLocation.IsNearlyZero())
+	{
+		return;
+	}
+	const FName Bone = GetMesh()->FindClosestBone(LastHitLocation);
+	if (Bone == NAME_None || HiddenBones.Contains(Bone))
+	{
+		return;
+	}
+	bWoundBled = true;
+	const bool bTronco = LastHitRegion == EBodyRegion::Torso || LastHitRegion == EBodyRegion::None || LastHitRegion == EBodyRegion::Neck;
+	const float Forca = bTronco ? 1.f : 0.6f;
+	// o fio sai 4 cm para fora do ferimento (o ponto do acerto fica dentro do corpo fisico), senao cai por dentro da farda
+	const FVector Fora = LastHitDir.IsNearlyZero() ? FVector::ZeroVector : -LastHitDir.GetSafeNormal() * 4.f;
+	AEAWBloodFX::Drip(GetWorld(), GetMesh(), Bone, LastHitLocation + Fora, 14.f * Forca, 140.f * Forca, Forca);
+	AEAWBloodFX::Pool(GetWorld(), GetMesh(), Bone, 55.f + 45.f * Forca, 12.f, 2.2f);
+	UE_LOG(LogEAWCombat, Log, TEXT("%s: ferimento escorrendo (osso %s, forca %.1f)"), *GetName(), *Bone.ToString(), Forca);
 }
 
 void AEAWCharacter::NoteHit(EBodyRegion Region, const FVector& Location, const FVector& Dir, bool bAllowDismember, bool bAllowArm, bool bAllowLeg)
@@ -2236,6 +2389,7 @@ void AEAWCharacter::NoteHit(EBodyRegion Region, const FVector& Location, const F
 	{
 		StartRagdoll();   // nao faz nada se ja caiu
 		TryDismember();
+		BleedFromWound();   // no servidor o golpe chega depois do estado: o fio sai daqui
 	}
 }
 
@@ -2243,7 +2397,8 @@ void AEAWCharacter::TryDismember()
 {
 	// So o golpe que derruba arranca o membro; so visual (cada maquina faz o seu).
 	if (CutBone != NAME_None || !bAnimated || !bDismemberAllowed || !AEAWBloodFX::IsGoreEnabled() || GetNetMode() == NM_DedicatedServer
-		|| !GetMesh()->IsSimulatingPhysics() || GetWorld()->GetTimeSeconds() - LastHitTime > 0.6f)
+		|| (!GetMesh()->IsSimulatingPhysics() && !bAnimDying) || DeathAnimKind == Death_Pescoco || DeathAnimKind == Death_Especial
+		|| GetWorld()->GetTimeSeconds() - LastHitTime > 0.6f)
 	{
 		return;
 	}
@@ -2337,6 +2492,17 @@ void AEAWCharacter::HideGoreBone(FName Bone)
 {
 	GetMesh()->HideBoneByName(Bone, EPhysBodyOp::PBO_Term);
 	HiddenBones.AddUnique(Bone);
+	// o que estava preso a esse osso (marca de ferimento, mancha na farda) some junto
+	auto SomeJunto = [&](USceneComponent* C)
+	{
+		if (C && C->GetAttachParent() == GetMesh())
+		{
+			const FName S = C->GetAttachSocketName();
+			if (S == Bone || GetMesh()->BoneIsChildOf(S, Bone)) C->SetVisibility(false);
+		}
+	};
+	for (UPrimitiveComponent* C : GoreComponents) SomeJunto(C);
+	for (USceneComponent* C : GoreDecals) SomeJunto(C);
 }
 
 void AEAWCharacter::CutLimbAt(FName Bone, USkeletalMesh* PieceMesh, float Diameter, const FVector& Fling, bool bHeavy)
@@ -2408,6 +2574,33 @@ void AEAWCharacter::AddCap(USceneComponent* Parent, FName Bone, const FVector& P
 // Fase 1 "grande impacto" (2026-11-30): bala de canhao arranca membro / esfacela a cabeca / parte o corpo; tiro e golpe de
 // corte na cabeca esfacelam. O servidor decide o resultado (MulticastGore, ReceiveBullet), cada maquina desenha.
 // ---------------------------------------------------------------------------------------------------------------------
+void AEAWCharacter::TesteCanhaoPernaE() { ServerTesteCanhao(0); }
+void AEAWCharacter::TesteCanhaoPernaD() { ServerTesteCanhao(1); }
+void AEAWCharacter::TesteCanhaoBracoE() { ServerTesteCanhao(2); }
+void AEAWCharacter::TesteCanhaoBracoD() { ServerTesteCanhao(3); }
+void AEAWCharacter::TesteCanhaoCabeca() { ServerTesteCanhao(4); }
+void AEAWCharacter::TesteCanhaoTronco() { ServerTesteCanhao(5); }
+
+void AEAWCharacter::ServerTesteCanhao_Implementation(uint8 Alvo)
+{
+#if !UE_BUILD_SHIPPING
+	static const TCHAR* Nomes[] = { TEXT("PernaE"), TEXT("PernaD"), TEXT("BracoE"), TEXT("BracoD"), TEXT("Cabeca"), TEXT("Tronco") };
+	// o soldado mais perto (ate 30 m) que ainda esta de pe
+	AEAWCharacter* Best = nullptr; float BestD = 3000.f;
+	for (TActorIterator<AEAWCharacter> It(GetWorld()); It; ++It)
+	{
+		if (*It == this || !It->GetWounds() || !It->GetWounds()->CanFight()) continue;
+		const float D = FVector::Dist(It->GetActorLocation(), GetActorLocation());
+		if (D < BestD) { BestD = D; Best = *It; }
+	}
+	if (AEAWGameMode* GM = GetWorld()->GetAuthGameMode<AEAWGameMode>())
+	{
+		if (Best) GM->FireCannonAt(Best, Nomes[FMath::Min<uint8>(Alvo, 5)]);
+		else UE_LOG(LogEAWCombat, Log, TEXT("teste canhao: nenhum soldado de pe por perto"));
+	}
+#endif
+}
+
 uint8 AEAWCharacter::GoreForBone(FName Bone)
 {
 	const FString B = Bone.ToString();
@@ -2427,8 +2620,22 @@ void AEAWCharacter::ApplyGore(uint8 Kind, FName Bone, const FVector& Point, cons
 	LastHitDir = Dir.GetSafeNormal2D();
 	LastHitLocation = Point;
 	LastHitTime = GetWorld()->GetTimeSeconds();
-	StartRagdoll();   // o impacto mata: o corpo cai (nao faz nada se ja caiu)
-	const bool bVisual = bAnimated && AEAWBloodFX::IsGoreEnabled() && GetNetMode() != NM_DedicatedServer && GetMesh()->IsSimulatingPhysics();
+	// Membro arrancado (canhao) = agonia animada. O servidor ja marcou (EnterAgony); o cliente marca aqui pelo proprio
+	// resultado, porque este multicast pode chegar antes da marca replicada.
+	if (Kind == Gore_Sever && bAnimated && AnimAgoniaQueda && !bAnimDying && !GetMesh()->IsSimulatingPhysics() && Wounds->GetLife() != EWoundLife::Dead)
+	{
+		DeathAnimKind = Death_Agonia;
+	}
+	if (Kind == Gore_ShatterTorso)
+	{
+		GoLimp();   // corpo partido: a fisica cuida das metades (agonizando ou nao)
+	}
+	if (Kind != Gore_Sever)
+	{
+		bGoreDeath = true;   // esfacelamento: o sangue e o do proprio efeito (sem o fio do ferimento)
+	}
+	StartRagdoll();   // o impacto mata: o corpo cai (nao faz nada se ja caiu); com a marca, toca a animacao
+	const bool bVisual = bAnimated && AEAWBloodFX::IsGoreEnabled() && GetNetMode() != NM_DedicatedServer && (GetMesh()->IsSimulatingPhysics() || bAnimDying);
 	if (bVisual)
 	{
 		const FVector Fling = Dir.GetSafeNormal() * FMath::Min(Force * 0.03f, 900.f) + FVector(0.f, 0.f, 220.f);
@@ -2636,6 +2843,17 @@ void AEAWCharacter::ClearGore()
 		}
 	}
 	GoreComponents.Reset();
+	for (USceneComponent* C : GoreDecals)
+	{
+		if (C)
+		{
+			C->DestroyComponent();
+		}
+	}
+	GoreDecals.Reset();
+	bWoundBled = false;
+	bGoreDeath = false;
+	bLastHitBlunt = false;
 	if (CutBone != NAME_None)
 	{
 		GetMesh()->UnHideBoneByName(CutBone);
@@ -3233,6 +3451,52 @@ void AEAWCharacter::PlayShotEffects(const FVector& Dir)
 	}
 }
 
+void AEAWCharacter::AddWoundMark(const FVector& Location, const FVector& Dir, FName Bone, uint8 Shape)
+{
+	// Marca de ferimento (Blood Impact Effect, 2026-11-30): fica no corpo, presa ao osso (acompanha a animacao e o ragdoll).
+	// Shape 0 = furo de bala (2,6 cm); 1 = talho de corte (8 x 1,6 cm, deitado); 2 = estocada (furo largo); 3 = talho em pe (golpe de cima).
+	// Em volta, a farda empapada de sangue, comprida para baixo (o sangue que escorreu).
+	static UMaterialInterface* WoundMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Efeitos/M_Ferida.M_Ferida"));
+	if (!CapMesh || WoundMarks >= 12 || !AEAWBloodFX::IsGoreEnabled() || GetNetMode() == NM_DedicatedServer)
+	{
+		return;
+	}
+	if (Bone == NAME_None)
+	{
+		Bone = GetMesh()->FindClosestBone(Location);
+	}
+	if (Bone == NAME_None || HiddenBones.Contains(Bone))
+	{
+		return;
+	}
+	const FVector D = Dir.GetSafeNormal();
+	UStaticMeshComponent* W = NewObject<UStaticMeshComponent>(this);
+	W->SetStaticMesh(CapMesh);
+	if (WoundMat)
+	{
+		W->SetMaterial(0, WoundMat);
+	}
+	W->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	W->SetCastShadow(false);
+	W->RegisterComponent();
+	// O eixo X do disco fica deitado no sentido do talho (horizontal, perpendicular ao golpe).
+	FVector Along = FVector::CrossProduct(FVector::UpVector, D).GetSafeNormal();
+	if (Shape == 3)
+	{
+		Along = (FVector::UpVector - D * FVector::DotProduct(FVector::UpVector, D)).GetSafeNormal();   // golpe de cima: talho em pe
+	}
+	const FRotator Rot = Along.IsNearlyZero() ? FRotationMatrix::MakeFromZ(-D).Rotator() : FRotationMatrix::MakeFromZX(-D, Along).Rotator();
+	const FVector Scale = (Shape == 1 || Shape == 3) ? FVector(0.08f, 0.016f, 0.008f) : Shape == 2 ? FVector(0.038f, 0.03f, 0.01f) : FVector(0.026f, 0.026f, 0.008f);
+	W->SetWorldTransform(FTransform(Rot, Location - D * 0.4f, Scale));
+	W->AttachToComponent(GetMesh(), FAttachmentTransformRules::KeepWorldTransform, Bone);
+	GoreComponents.Add(W);
+	++WoundMarks;
+	if (UDecalComponent* Stain = AEAWBloodFX::BodyStain(GetMesh(), Bone, Location, D, (Shape == 1 || Shape == 3) ? 6.f : 4.5f))
+	{
+		GoreDecals.Add(Stain);
+	}
+}
+
 void AEAWCharacter::ReceiveBullet(const FVector& Location, const FVector& Dir, FName Bone, float EnergyJ, EBodyRegion Region, uint8 Gore)
 {
 	const FVector D = Dir.GetSafeNormal();
@@ -3240,24 +3504,12 @@ void AEAWCharacter::ReceiveBullet(const FVector& Location, const FVector& Dir, F
 	{
 		Bone = GetMesh()->FindClosestBone(Location);
 	}
-	// Ferida de entrada: disco vermelho-escuro de 2,6 cm preso ao osso (acompanha a animacao e o ragdoll).
-	static UMaterialInterface* WoundMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Efeitos/M_Ferida.M_Ferida"));
-	if (CapMesh && WoundMarks < 12 && AEAWBloodFX::IsGoreEnabled())
-	{
-		UStaticMeshComponent* W = NewObject<UStaticMeshComponent>(this);
-		W->SetStaticMesh(CapMesh);
-		if (WoundMat)
-		{
-			W->SetMaterial(0, WoundMat);
-		}
-		W->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		W->SetCastShadow(false);
-		W->RegisterComponent();
-		W->SetWorldTransform(FTransform(FRotationMatrix::MakeFromZ(-D).Rotator(), Location - D * 0.4f, FVector(0.026f, 0.026f, 0.008f)));
-		W->AttachToComponent(GetMesh(), FAttachmentTransformRules::KeepWorldTransform, Bone);
-		GoreComponents.Add(W);
-		++WoundMarks;
-	}
+	AddWoundMark(Location, D, Bone, 0);   // ferida de entrada
+	// o ponto do ferimento vale mesmo se este aviso chegar antes do estado (o fio de sangue sai dele na queda)
+	LastHitLocation = Location;
+	LastHitRegion = Region;
+	LastHitTime = GetWorld()->GetTimeSeconds();
+	bLastHitBlunt = false;
 	// Respingo de volta na entrada; com energia alta a bala atravessa e espirra do outro lado.
 	AEAWBloodFX::Burst(GetWorld(), Location, -D + FVector(0.f, 0.f, 0.3f), 10, 160.f, this);
 	if (EnergyJ > 600.f)

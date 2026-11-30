@@ -164,9 +164,12 @@ void AEAWGameMode::HandleStartingNewPlayer_Implementation(APlayerController* New
 				// -EAWCamAlto=N : sobe a camera N cm e olha para o chao do bot (ver a poca de sangue).
 				float CamUp = 0.f;
 				FParse::Value(Cmd, TEXT("EAWCamAlto="), CamUp);
-				const FVector CamLoc = (Neck + Shooter) * 0.5f + Side * CamDist + FVector(0.f, 0.f, -10.f + CamUp);
+				// -EAWCamNoBot : a camera fica ao lado do proprio bot (nao no meio do caminho: sem a fumaca do tiro na frente)
+				const bool bCamNoBot = FParse::Param(Cmd, TEXT("EAWCamNoBot"));
+				const FVector CamLoc = (bCamNoBot ? Neck : (Neck + Shooter) * 0.5f) + Side * CamDist + FVector(0.f, 0.f, -10.f + CamUp);
 				// -EAWCamJogador : olha para o seu soldado (ver agachar, andar agachado, recarga e fumaca em 3a pessoa).
 				const FVector LookAt = FParse::Param(Cmd, TEXT("EAWCamJogador")) ? Shooter - FVector(0.f, 0.f, 25.f)
+					: bCamNoBot ? Bot->GetActorLocation() - FVector(0.f, 0.f, 45.f + CamUp * 0.5f)
 					: CamUp > 0.f ? Bot->GetActorLocation() - FVector(0.f, 0.f, 80.f) : Neck * 0.7f + Shooter * 0.3f;
 				if (ACameraActor* Cam = GetWorld()->SpawnActor<ACameraActor>(CamLoc, (LookAt - CamLoc).Rotation()))
 				{
@@ -346,6 +349,12 @@ void AEAWGameMode::TestCannon()
 		if (CannonShot > 0) Bot->EAWReset();   // o bot volta inteiro antes do proximo tiro
 	}
 	++CannonShot;
+	FireCannonAt(Bot, Alvo);
+}
+
+void AEAWGameMode::FireCannonAt(AEAWCharacter* Bot, const FString& Alvo)
+{
+	if (!Bot) return;
 	// osso alvo: meio do osso (coxa, braco) ou o proprio osso (cabeca, tronco)
 	struct FAlvo { const TCHAR* Nome; const TCHAR* A; const TCHAR* B; };
 	static const FAlvo Mapa[] = { { TEXT("PernaE"), TEXT("thigh_l"), TEXT("calf_l") }, { TEXT("PernaD"), TEXT("thigh_r"), TEXT("calf_r") },
@@ -408,7 +417,10 @@ void AEAWGameMode::AutoFire()
 	UEAWFirearmComponent* F = Soldier->GetFirearm();
 	AutoPhaseTime += 0.1f;
 	// -EAWMirarPescoco: aponta para o pescoco do soldado mais proximo (teste da morte por tiro no pescoco).
-	if (AutoPhase <= 1 && FParse::Param(FCommandLine::Get(), TEXT("EAWMirarPescoco")))
+	// -EAWMirarOsso=spine_03 (ou head...): aponta para esse osso (teste das mortes por direcao / cabeca esfacelada).
+	FString MirarOsso;
+	const bool bMirarOsso = FParse::Value(FCommandLine::Get(), TEXT("EAWMirarOsso="), MirarOsso);
+	if (AutoPhase <= 1 && (bMirarOsso || FParse::Param(FCommandLine::Get(), TEXT("EAWMirarPescoco"))))
 	{
 		AEAWCharacter* Best = nullptr;
 		for (TActorIterator<AEAWCharacter> It(GetWorld()); It; ++It)
@@ -422,7 +434,8 @@ void AEAWGameMode::AutoFire()
 		{
 			FVector Origin, Dir;
 			Soldier->GetShotAim(Origin, Dir);
-			const FVector Neck = (Best->GetMesh()->GetSocketLocation(TEXT("neck_01")) + Best->GetMesh()->GetSocketLocation(TEXT("head"))) * 0.5f;
+			const FVector Neck = bMirarOsso ? Best->GetMesh()->GetSocketLocation(FName(*MirarOsso))
+				: (Best->GetMesh()->GetSocketLocation(TEXT("neck_01")) + Best->GetMesh()->GetSocketLocation(TEXT("head"))) * 0.5f;
 			AutoPC->SetControlRotation((Neck - Origin).Rotation());
 		}
 	}

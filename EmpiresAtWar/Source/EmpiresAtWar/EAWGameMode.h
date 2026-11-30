@@ -12,6 +12,8 @@ class EMPIRESATWAR_API AEAWGameMode : public AGameModeBase
 	GENERATED_BODY()
 
 public:
+	/** Bala de canhao de teste num soldado (Alvo: PernaE, PernaD, CanelaE, BracoE, BracoD, Cabeca, Tronco). */
+	void FireCannonAt(class AEAWCharacter* Bot, const FString& Alvo);
 	AEAWGameMode();
 
 	virtual void HandleStartingNewPlayer_Implementation(APlayerController* NewPlayer) override;
@@ -57,6 +59,7 @@ private:
 	void AutoFire();
 	/** Teste -EAWTesteCanhao=PernaE|PernaD|CanelaE|BracoE|BracoD|Cabeca|Tronco|Todos (fase 1): esfera de 12 libras saindo de um cubo. */
 	void TestCannon();
+
 	FTimerHandle CannonTimer;
 	int32 CannonShot = 0;
 	TWeakObjectPtr<class AStaticMeshActor> CannonCube;

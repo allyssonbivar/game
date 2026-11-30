@@ -1052,6 +1052,50 @@ def exportar():
     finally:
         arm.name = nome
 
+# ---------- Agonia (2026-11-30, ideia do usuario): membro arrancado -> cai e agoniza 10 s no chao ----------
+# A referencia tem as quedas com o membro cortado (3p_death_L/Rarmdecap, L/Rlegdecap) e o agonizar no chao (dyingidle01):
+# pose do corpo inteiro pela referencia (aplicar_ref: quadril e coluna giram por inteiro, o corpo deita), no tempo dela.
+AGONIA = {   # nosso nome -> (sequencia da referencia, conjunto)
+    "AS_Agonia_PernaE": ("3p_death_Llegdecap", r"ANIM_3p_common_PKG\AnimSet\ANIM_1p_deaths.psa"),
+    "AS_Agonia_PernaD": ("3p_death_Rlegdecap", r"ANIM_3p_common_PKG\AnimSet\ANIM_1p_deaths.psa"),
+    "AS_Agonia_BracoE": ("3p_death_Larmdecap", r"ANIM_3p_common_PKG\AnimSet\ANIM_1p_deaths.psa"),
+    "AS_Agonia_BracoD": ("3p_death_Rarmdecap", r"ANIM_3p_common_PKG\AnimSet\ANIM_1p_deaths.psa"),
+    "AS_Agonia_Chao": ("3p_death_dyingidle01", r"ANIM_3p_common_PKG\AnimSet\ANIM_execution.psa"),
+}
+
+def agonia():
+    rig_mode("ik"); fam = FAMS_1M["sabre"]; feitas = []
+    for nome, (sq, psa) in AGONIA.items():
+        ref = _ref(psa)
+        if sq not in ref.seqs: print("AGONIA falta", sq); continue
+        n = ref.quadros(sq); rate = ref.seqs[sq]["rate"]
+        ultimo = 1 + int(round((n - 1) / rate * 30))
+        laco = nome.endswith("Chao")
+        build_ref(nome, ref, [sq], [1, ultimo], fam, False, "agonia", ultimo_igual_primeiro=laco, por_parte=max(4, (ultimo - 1) // 2))
+        feitas.append(nome); print("AGONIA", nome, sq, "quadros", ultimo, flush=True)
+    rig_mode("fk")
+    keep = set(feitas)
+    for a in list(bpy.data.actions):
+        if a.name not in keep: bpy.data.actions.remove(a)
+    for o in bpy.data.objects: o.select_set(False)
+    arm.select_set(True); bpy.context.view_layer.objects.active = arm
+    arm.animation_data.action = bpy.data.actions[feitas[0]]
+    sys.path.insert(0, AQUI)
+    import ossos_novos
+    ossos_novos.adicionar_ossos(arm)
+    nome0 = arm.name; arm.name = "Armature"
+    try:
+        out = os.path.abspath(os.path.join(AQUI, "..", "Export", "AS_Agonia.fbx"))
+        bpy.ops.export_scene.fbx(filepath=out, use_selection=True, object_types={'ARMATURE'},
+                                 apply_scale_options='FBX_SCALE_ALL', global_scale=1.0, apply_unit_scale=True,
+                                 use_armature_deform_only=True, add_leaf_bones=False, bake_anim=True,
+                                 bake_anim_use_all_actions=True, bake_anim_use_nla_strips=False, bake_anim_step=1.0,
+                                 bake_anim_simplify_factor=0.0, bake_anim_force_startend_keying=True)
+        print("EXPORTADO", out, len(feitas))
+    finally:
+        arm.name = nome0
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(DADOS, "Agonia.blend"), copy=True)
+
 def folha(filtro=""):
     """Poses-chave de cada animacao (3a pessoa, de lado e de frente), em uma imagem por animacao."""
     import numpy as np
@@ -1100,6 +1144,8 @@ if __name__ == "__main__":
         gerar(fams)
     elif etapa == "exportar":
         exportar()
+    elif etapa == "agonia":
+        agonia()
     elif etapa == "comparar":
         fam_c = ARGS[1] if len(ARGS) > 1 and ARGS[1] in FAMS_REF else "faca"; resto = [a for a in ARGS[1:] if a != fam_c]
         comparar(FAMS_REF[fam_c], resto[0].split(",") if resto else None, FAMS_1M[fam_c]["nome"])

@@ -959,7 +959,23 @@ def peca_membro(ob, osso, nome):
         po.vertex_groups.new(name=g.name)
     po.parent = arm
     po.modifiers.new("Armature", 'ARMATURE').object = arm
+    so_do_membro(po, sub)
     return po
+
+
+def so_do_membro(po, sub):
+    """A peca solta so obedece aos ossos do proprio membro (2026-11-30): os vertices com parte do peso no ombro/clavicula
+    (ossos que na peca ficam parados onde o corpo estava) esticavam a manga como uma mangueira quando o braco voava."""
+    gi = {g.index: g.name for g in po.vertex_groups}
+    fora = {i for i, n in gi.items() if n not in sub}
+    for v in po.data.vertices:
+        dentro = [(g.group, g.weight) for g in v.groups if g.group not in fora]
+        total = sum(w for _, w in dentro)
+        for g in [g.group for g in v.groups if g.group in fora]:
+            po.vertex_groups[g].remove([v.index])
+        if total > 1e-6:
+            for gidx, w in dentro:
+                po.vertex_groups[gidx].add([v.index], w / total, 'REPLACE')
 
 
 # ---------------------------------------------------------------- fragmentos (fase 1 "grande impacto", 2026-11-30)

@@ -329,7 +329,10 @@ void UMeleeCombatComponent::StartComboAttack(EAttackDirection Direction, uint8 P
 	// Sequencia como a referencia: cada golpe encadeado e o passo seguinte (ate MaxComboCount), sem golpe final forcado.
 	const uint8 Step = PrevStep + 1;
 	const EAttackDirection Dir = Direction;
-	auto Kind = [](EAttackDirection D) { return D == EAttackDirection::SlashRight ? EAttackDirection::SlashLeft : D; };
+	// Melhor que a referencia (2026-11-30): la o corte da esquerda e o da direita contam como o mesmo golpe (no maximo 3
+	// seguidos) e o botao esquerdo, que alterna os dois, travava no 4o clique. Aqui contam como golpes diferentes: a
+	// sequencia no botao esquerdo vai ate o maximo da sequencia (10) ou ate acabar o vigor. O de cima repetido segue limitado a 3.
+	auto Kind = [](EAttackDirection D) { return D; };
 	ComboSameCount = Kind(Dir) == Kind(Rep.Direction) ? ComboSameCount + 1 : 1;
 	const FMeleeAttackSpec* Spec = Config.Attacks.Find(Dir);
 	if (!Spec)
@@ -367,7 +370,10 @@ void UMeleeCombatComponent::ServerFeint_Implementation() { HandleFeint(); }
 bool UMeleeCombatComponent::CanChainCombo(EAttackDirection Direction) const
 {
 	const FMeleeWeaponConfig& Config = GetConfig();
-	auto Kind = [](EAttackDirection D) { return D == EAttackDirection::SlashRight ? EAttackDirection::SlashLeft : D; };
+	// Melhor que a referencia (2026-11-30): la o corte da esquerda e o da direita contam como o mesmo golpe (no maximo 3
+	// seguidos) e o botao esquerdo, que alterna os dois, travava no 4o clique. Aqui contam como golpes diferentes: a
+	// sequencia no botao esquerdo vai ate o maximo da sequencia (10) ou ate acabar o vigor. O de cima repetido segue limitado a 3.
+	auto Kind = [](EAttackDirection D) { return D; };
 	if (Direction == EAttackDirection::Kick || Direction == EAttackDirection::Sprint || Direction == EAttackDirection::Jump
 		|| Direction == EAttackDirection::Special)
 	{
@@ -807,7 +813,8 @@ void UMeleeCombatComponent::TraceBlade()
 			if (C == GetOwner() || !C->GetWounds() || !C->GetWounds()->IsAgonizing()) continue;
 			const FVector P = C->GetMesh()->GetSocketLocation(TEXT("spine_02"));
 			const FVector D = P - O;
-			if (D.Size2D() > 200.f || FVector::DotProduct(D.GetSafeNormal2D(), F) < 0.5f) continue;
+			// ate 2 m num cone de 60 graus; colado no corpo (ate 80 cm, ele caiu aos pes do atacante) vale de qualquer lado
+			if (D.Size2D() > 200.f || (D.Size2D() > 80.f && FVector::DotProduct(D.GetSafeNormal2D(), F) < 0.5f)) continue;
 			FHitResult H;
 			H.Actor = C; H.Component = C->GetMesh(); H.BoneName = TEXT("spine_02");
 			H.ImpactPoint = H.Location = P; H.TraceStart = O; H.TraceEnd = P; H.bBlockingHit = true;
@@ -975,6 +982,13 @@ void UMeleeCombatComponent::ResolveHit(const FHitResult& Hit)
 			bAgony = true;
 		}
 	}
+	// Morte rapida pela direcao (2026-11-30, Mixamo): se este golpe matar, cai para o lado para onde o golpe empurra (360 graus).
+	// Cabeca/pescoco ficam no ragdoll (degola e cabeca esfacelada precisam da fisica).
+	AEAWCharacter* DirVictim = (!VictimSoldier && !bAgony && Region != EBodyRegion::Head && Region != EBodyRegion::Neck) ? Cast<AEAWCharacter>(Victim) : nullptr;
+	if (DirVictim)
+	{
+		DirVictim->MarkDeathAnim(DirVictim->DeathKindForHit((Victim->GetActorLocation() - Owner->GetActorLocation()).GetSafeNormal2D()));
+	}
 	if (!bAgony)
 	{
 		UGameplayStatics::ApplyPointDamage(Victim, Damage, HitDirection, Hit, InstigatorController, Owner, UDamageType::StaticClass());
@@ -982,6 +996,10 @@ void UMeleeCombatComponent::ResolveHit(const FHitResult& Hit)
 	if (VictimSoldier)
 	{
 		VictimSoldier->ClearDeathAnimMark();
+	}
+	if (DirVictim)
+	{
+		DirVictim->ClearDeathAnimMark();
 	}
 
 	// Levar um golpe interrompe quem esta preparando ou se recuperando (troca de golpes no Release continua).

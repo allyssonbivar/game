@@ -80,14 +80,15 @@ void AEAWBloodFX::Burst(UWorld* World, const FVector& Location, const FVector& D
 	}
 }
 
-void AEAWBloodFX::Jet(UWorld* World, USceneComponent* Mesh, FName Bone, const FVector& WorldPoint, const FVector& WorldDir, float Duration, float Rate,
+AEAWBloodFX* AEAWBloodFX::Jet(UWorld* World, USceneComponent* Mesh, FName Bone, const FVector& WorldPoint, const FVector& WorldDir, float Duration, float Rate,
 	float InJetSpeed, bool bHeartbeat)
 {
 	if (!Mesh)
 	{
-		return;
+		return nullptr;
 	}
-	if (AEAWBloodFX* FX = SpawnFX(World, WorldPoint))
+	AEAWBloodFX* FX = SpawnFX(World, WorldPoint);
+	if (FX)
 	{
 		const FTransform BoneTM = Mesh->GetSocketTransform(Bone);
 		FX->JetMesh = Mesh;
@@ -102,6 +103,44 @@ void AEAWBloodFX::Jet(UWorld* World, USceneComponent* Mesh, FName Bone, const FV
 		FX->StainOwner = Mesh->GetOwner();
 		FX->StainChance = Duration > 3.f ? 0.12f : 1.f;   // jorro longo: a poca cresce, poucas manchinhas (nao estoura o limite)
 	}
+	return FX;
+}
+
+void AEAWBloodFX::Drip(UWorld* World, USceneComponent* Mesh, FName Bone, const FVector& WorldPoint, float Duration, float Rate, float Thickness)
+{
+	if (!Mesh || !IsGoreEnabled())
+	{
+		return;
+	}
+	if (AEAWBloodFX* FX = Jet(World, Mesh, Bone, WorldPoint, FVector(0.f, 0.f, -1.f), Duration, Rate, 60.f, false))
+	{
+		FX->bJetDrip = true;
+		FX->JetThickness = FMath::Clamp(Thickness, 0.2f, 1.f);
+		FX->StainChance = 0.35f;   // o fio deixa um rastro de pingos onde o corpo passa
+	}
+}
+
+UDecalComponent* AEAWBloodFX::BodyStain(USceneComponent* Mesh, FName Bone, const FVector& Point, const FVector& InDir, float Size)
+{
+	if (!Mesh || !StainMaterial || !IsGoreEnabled() || !Mesh->GetOwner())
+	{
+		return nullptr;
+	}
+	UDecalComponent* D = NewObject<UDecalComponent>(Mesh->GetOwner());
+	D->SetDecalMaterial(StainMaterial);
+	// X = profundidade (fina: so a farda em volta do ferimento); Z comprido para baixo (o sangue escorreu).
+	D->DecalSize = FVector(5.f, Size, Size * 1.7f);
+	D->SortOrder = 2;
+	D->RegisterComponent();
+	const FVector X = InDir.IsNearlyZero() ? FVector::ForwardVector : InDir.GetSafeNormal();
+	const FVector Down = FVector(0.f, 0.f, -1.f);
+	D->SetWorldLocationAndRotation(Point + Down * Size * 0.9f, FRotationMatrix::MakeFromXZ(X, FVector::UpVector).Rotator());
+	D->AttachToComponent(Mesh, FAttachmentTransformRules::KeepWorldTransform, Bone);
+	if (UMaterialInstanceDynamic* MID = D->CreateDynamicMaterialInstance())
+	{
+		MID->SetScalarParameterValue(TEXT("Variante"), (float)FMath::RandRange(0, 2));
+	}
+	return D;
 }
 
 UDecalComponent* AEAWBloodFX::SpawnStain(UWorld* World, const FVector& Location, float Size, AActor* Owner, int32 Variant, int32 SortOrder)
@@ -277,18 +316,30 @@ void AEAWBloodFX::Tick(float Dt)
 			// Sistole curta e forte (jato alto), diastole com fio fraco.
 			const float Pulse = !bJetHeartbeat ? FMath::Lerp(0.55f, 1.f, Fade) : Beat < 0.22f ? FMath::Sin(Beat / 0.22f * PI) : 0.12f;
 			const FVector P = BoneTM.TransformPosition(JetLocalPoint);
-			const FVector Dir = BoneTM.TransformVectorNoScale(JetLocalDir);
+			// fio escorrendo: sempre para baixo no mundo (com um tremor), engrossa um pouco a cada batida
+			const FVector Dir = bJetDrip ? FVector(FMath::FRandRange(-0.06f, 0.06f), FMath::FRandRange(-0.06f, 0.06f), -1.f).GetSafeNormal()
+				: BoneTM.TransformVectorNoScale(JetLocalDir);
 			EmitAccumulator += JetRate * (0.25f + 0.75f * Fade) * Pulse * Dt;
 			const int32 N = FMath::FloorToInt(EmitAccumulator);
 			if (N > 0)
 			{
 				EmitAccumulator -= N;
 				const float Spd = JetSpeed * (0.35f + 0.65f * Fade) * (0.4f + 0.6f * Pulse) * FMath::FRandRange(0.9f, 1.1f);
-				AddStreaks(P, Dir, N, Spd, 5.f, 0.9f + 0.6f * Pulse);
-				AddDrops(P, Dir, FMath::Max(1, N / 3), Spd * 0.6f, 20.f);
-				if (Pulse > 0.9f && FMath::FRand() < 0.3f)
+				if (bJetDrip)
 				{
-					AddMist(P, Dir, 1, 12.f);
+					// fio continuo: filetes finos quase sem velocidade (a gravidade estica) e gotas grossas de vez em quando
+					// fio grosso e continuo (imagem de referencia do usuario: do ferimento ate o chao, sem falhas)
+					AddStreaks(P, Dir, N, Spd, 2.f, (0.9f + 0.6f * JetThickness) * (0.55f + 0.45f * Fade));
+					if (FMath::FRand() < 0.35f * JetThickness) AddDrops(P, Dir, 1, Spd * 0.5f, 6.f);
+				}
+				else
+				{
+					AddStreaks(P, Dir, N, Spd, 5.f, 0.9f + 0.6f * Pulse);
+					AddDrops(P, Dir, FMath::Max(1, N / 3), Spd * 0.6f, 20.f);
+					if (Pulse > 0.9f && FMath::FRand() < 0.3f)
+					{
+						AddMist(P, Dir, 1, 12.f);
+					}
 				}
 			}
 		}

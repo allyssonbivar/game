@@ -212,6 +212,16 @@ def _peca(ob, osso, nome):
     po.parent = arm
     po.matrix_world = ob.matrix_world.copy()   # o corpo antigo tem escala 0,01 no objeto (malha em cm)
     po.modifiers.new("Armature", 'ARMATURE').object = arm
+    # so os ossos do membro (os outros ficam parados na peca e esticavam a malha)
+    gi2 = {g.index: g.name for g in po.vertex_groups}
+    for v in po.data.vertices:
+        dentro = [(g.group, g.weight) for g in v.groups if gi2[g.group] in sub]
+        tot = sum(w for _, w in dentro)
+        for g in [g.group for g in v.groups if gi2[g.group] not in sub]:
+            po.vertex_groups[g].remove([v.index])
+        if tot > 1e-6:
+            for gidx, w in dentro:
+                po.vertex_groups[gidx].add([v.index], w / tot, 'REPLACE')
     return po
 
 

@@ -68,6 +68,13 @@ public:
 	UWoundComponent* GetWounds() const { return Wounds; }
 	/** Servidor, antes do dano que pode matar: 1 = tiro no pescoco, 2 = golpe especial. */
 	void MarkDeathAnim(uint8 Kind);
+	/** Mortes animadas (DeathAnimKind). 1 pescoco e 2 especial sao as antigas; 3..9 vem do Mixamo (2026-11-30). */
+	enum EDeathKind : uint8 { Death_None = 0, Death_Pescoco = 1, Death_Especial = 2, Death_Frente = 3, Death_Costas = 4, Death_Esq = 5,
+		Death_Dir = 6, Death_Agachado = 7, Death_AgachadoFrente = 8, Death_Agonia = 9 };
+	/** Servidor: a morte pela direcao para onde o golpe/bala empurra (360 graus) e pela postura (de pe / agachado). */
+	uint8 DeathKindForHit(const FVector& PushDir) const;
+	/** Marca de ferimento no corpo (bala: furo; corte: talho; estocada: furo largo) + mancha na farda. Todas as maquinas. */
+	void AddWoundMark(const FVector& Location, const FVector& Dir, FName Bone, uint8 Shape);
 	/** Servidor, depois do dano: o soldado sobreviveu, desmarca. */
 	void ClearDeathAnimMark();
 
@@ -251,6 +258,29 @@ protected:
 	void BeginDeathCommon();
 	UPROPERTY() class UAnimSequence* AnimMortePescoco = nullptr;
 	UPROPERTY() class UAnimSequence* AnimMorteEspecial = nullptr;
+	// Mixamo transferido (Modelos/animacoes/mixamo_transferir.py -> /Game/Personagem/Mortes)
+	UPROPERTY() class UAnimSequence* AnimMorteFrente = nullptr;
+	UPROPERTY() class UAnimSequence* AnimMorteCostas = nullptr;
+	UPROPERTY() class UAnimSequence* AnimMorteEsq = nullptr;
+	UPROPERTY() class UAnimSequence* AnimMorteDireita = nullptr;
+	UPROPERTY() class UAnimSequence* AnimMorteAgachado = nullptr;
+	UPROPERTY() class UAnimSequence* AnimMorteAgachadoFrente = nullptr;
+	UPROPERTY() class UAnimSequence* AnimAgoniaQueda = nullptr;
+	UPROPERTY() class UAnimSequence* AnimAgoniaLaco = nullptr;
+	class UAnimSequence* DeathAnimFor(uint8 Kind) const;
+	/** Agonia: queda, depois o laco se contorcendo; quando morre (golpe final ou fim dos 10 s) o corpo fica mole (ragdoll). */
+	void GoLimp();
+	/** Corpo inteiro na fisica (ragdoll), a partir da pose atual. */
+	void EnablePhysicsBody();
+	/** Na morte: o ferimento do ultimo golpe escorre ate o chao e faz poca. */
+	void BleedFromWound();
+	float AnimDeathStart = 0.f;
+	float DeathBeginTime = -100.f;
+	bool bAgonyLoop = false;
+	bool bLimp = false;
+	bool bWoundBled = false;
+	bool bGoreDeath = false;
+	bool bLastHitBlunt = false;   // soco, coronhada, chute: sem talho e sem fio de sangue
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 	// ---------- Peso e fisica ----------
@@ -285,6 +315,10 @@ public:
 	float GetDamageFlash() const { return DamageFlash; }
 	/** Fase 1 (2026-11-30): pedacos e sangue na tela por 3 s quando uma cabeca/tronco explode perto. */
 	void AddScreenGore(float Amount);
+	/** Teclas de teste (fase 1, so fora da versao final): G/H perna esq/dir, J/K braco esq/dir, L cabeca, Ç tronco. */
+	void TesteCanhaoPernaE(); void TesteCanhaoPernaD(); void TesteCanhaoBracoE(); void TesteCanhaoBracoD();
+	void TesteCanhaoCabeca(); void TesteCanhaoTronco();
+	UFUNCTION(Server, Reliable) void ServerTesteCanhao(uint8 Alvo);
 	const TArray<FEAWScreenSplat>& GetScreenSplats() const { return ScreenSplats; }
 	float GetScreenGoreAge() const { return ScreenGoreAge; }
 	static constexpr float ScreenGoreLife = 3.f;
@@ -346,6 +380,7 @@ protected:
 
 	void TryDismember();
 	void ClearGore();
+	UPROPERTY() TArray<class USceneComponent*> GoreDecals;   // manchas na farda (decals presos aos ossos)
 	void AddCap(USceneComponent* Parent, FName Bone, const FVector& Point, const FVector& Dir, float Diameter);
 
 	bool bDismemberAllowed = true;

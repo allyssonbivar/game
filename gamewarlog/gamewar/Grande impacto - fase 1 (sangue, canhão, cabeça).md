@@ -71,3 +71,8 @@ atualizado: 2026-11-30
 - **Quando entra:** bala de canhão que arranca braço/perna; golpe de corpo a corpo que mataria arrancando o braço (qualquer arma menos mosquete e punhos) ou a perna (sabre/machado, golpe de corte). Cabeça e tronco continuam matando na hora.
 - Código: `UWoundComponent::EnterAgony` (servidor; fim no `TickComponent`; dano na agonia = golpe final), `UMeleeCombatComponent` (agonia no lugar do dano; ajuda do golpe final em `TraceBlade`), `AEAWCannonBall`, `AEAWCharacter` (contorção, sangue pesado).
 - **Teste:** sem ninguém — "agonizando (10 s)" → "morreu no fim da agonia" 10,0 s depois; com jogador de sabre ao lado — "golpe final na agonia". Fotos: `Referências/imagens/teste_agonia.png` (poça crescendo de 0,5 a 10 s).
+
+## Correções e teclas de teste (2026-11-30)
+- **Braço/perna esticados como mangueira** (imagem do usuário): a peça solta tinha vértices com parte do peso no ombro/clavícula (ossos que na peça ficam parados onde o corpo estava) → esticavam quando o membro voava longe. Agora cada peça só obedece aos ossos do próprio membro (`so_do_membro` no `gerar_fardas.py`; o mesmo nas peças do corpo antigo). Testado: o braço sai compacto.
+- **Teclas de teste** (só fora da versão final; a bala sai de um cubo contra o soldado de pé mais perto): **G** perna esquerda, **H** perna direita, **J** braço esquerdo, **K** braço direito, **L** cabeça, **Ç** tronco. A tecla H mostrava as hitboxes: passou para **F9**.
+- **Animação de agonizar:** ainda não existe (hoje: corpo solto se contorcendo pela física). A da referência não serve (ver [[Mixamo - mortes e agonia (lista para baixar)]]); lista do Mixamo passada ao usuário para baixar.

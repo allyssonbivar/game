@@ -35,8 +35,15 @@ public:
 	static void ClearStainsOf(AActor* Owner);
 
 	/** Jato pulsante preso ao osso Bone (o ponto e a direcao acompanham o osso, mesmo em ragdoll). */
-	static void Jet(UWorld* World, USceneComponent* Mesh, FName Bone, const FVector& WorldPoint, const FVector& WorldDir, float Duration, float Rate,
+	static AEAWBloodFX* Jet(UWorld* World, USceneComponent* Mesh, FName Bone, const FVector& WorldPoint, const FVector& WorldDir, float Duration, float Rate,
 		float JetSpeed = 320.f, bool bHeartbeat = true);
+
+	/** Fio de sangue escorrendo do ferimento ate o chao (Blood Impact Effect "Drip", 2026-11-30): o ponto acompanha o osso,
+	 *  mas o fio sempre cai para baixo no mundo (de pe, caindo ou deitado). Thickness 0..1 = fraco..forte. */
+	static void Drip(UWorld* World, USceneComponent* Mesh, FName Bone, const FVector& WorldPoint, float Duration, float Rate, float Thickness);
+
+	/** Mancha de sangue na farda em volta do ferimento (decal preso ao osso, comprida para baixo: o sangue que escorreu). */
+	static class UDecalComponent* BodyStain(USceneComponent* Mesh, FName Bone, const FVector& Point, const FVector& InDir, float Size);
 
 	/** Mancha no chao. Fica ate o dono renascer (com dono) ou ate passar de 300 no mundo (sem dono). Variant 0..2 = respingo, 3 = poca. */
 	static class UDecalComponent* SpawnStain(UWorld* World, const FVector& Location, float Size, AActor* Owner = nullptr, int32 Variant = -1, int32 SortOrder = 0);
@@ -76,7 +83,9 @@ private:
 	float JetRate = 0.f;
 	float JetSpeed = 320.f;
 	float JetPhase = 0.f;
-	bool bJetHeartbeat = true;   // false = jorro continuo que enfraquece (ferida que atravessa)
+	bool bJetHeartbeat = true;
+	bool bJetDrip = false;       // fio escorrendo: sempre para baixo no mundo, devagar
+	float JetThickness = 1.f;   // false = jorro continuo que enfraquece (ferida que atravessa)
 	TWeakObjectPtr<AActor> StainOwner;   // dono das manchas que este efeito deixa no chao
 
 	// Poca

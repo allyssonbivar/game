@@ -23,6 +23,8 @@ atualizado: 2026-11-30
 
 **EM ANDAMENTO (2026-11-30): Fase 1 "Grande impacto"** — sangue mais real, bala de canhão arrancando braços/pernas, cabeça que esfacela (canhão, pistola à queima-roupa, mosquete, machado, espada), tiros fatais em cabeça/pescoço/peito/abdômen → [[Grande impacto - fase 1 (sangue, canhão, cabeça)]]. Fases 2 e 3: o usuário ainda planeja.
 
+**Feito (2026-11-30):** mortes do Mixamo por direção, agachado e agonia animada + marca de ferimento e fio de sangue escorrendo com poça → [[Mortes animadas e agonia (Mixamo)]]. Falta testar o golpe final na agonia animada e a cabeça esfacelada por tiro.
+
 **Próxima prioridade a definir (usuário, 2026-11-30): efeitos de sangue no impacto** (explosão da cabeça, pescoço jorrando, fio escorrendo em 3 níveis com poça, estocada que atravessa) → [[Efeitos de sangue - impacto (referência visual)]]. Como fazer: decidir junto (Niagara do zero ou pacote com licença).
 
 **Uniformes (decisão do usuário, 2026-11-30):** congelados nos 2 atuais (FR, GB) até animações/física/combate prontos; depois uniforme **modular** e só então outros países. Ver [[Combinados]].

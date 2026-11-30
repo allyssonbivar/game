@@ -255,7 +255,8 @@ void UEAWFirearmComponent::HandleBallHit(const FHitResult& Hit, const FVector& V
 		{
 			const AEAWCharacter* Sh = Cast<AEAWCharacter>(GetOwner());
 			const float Dist = Sh ? FVector::Dist(Sh->GetActorLocation(), Hit.ImpactPoint) : 9999.f;
-			if (Sh && (Sh->GetWeapon() == EEAWWeapon::Mosquete || (Sh->GetWeapon() == EEAWWeapon::Pistola && Dist <= 230.f)))
+			// quem disparou e esta arma de fogo: pistola so a queima-roupa; qualquer outra (mosquete) sempre
+			if (Sh && (Sh->GetWeapon() != EEAWWeapon::Pistola || Dist <= 230.f))
 			{
 				Gore = AEAWCharacter::Gore_ShatterHead;
 			}
@@ -266,14 +267,23 @@ void UEAWFirearmComponent::HandleBallHit(const FHitResult& Hit, const FVector& V
 		}
 		if (Victim->GetWounds() && Victim->GetWounds()->GetLife() != EWoundLife::Dead)
 		{
+			const bool bDirDeath = Gore == 0 && Region != EBodyRegion::Neck && Region != EBodyRegion::Head;
 			if (Region == EBodyRegion::Neck && Damage >= 200.f)
 			{
 				Victim->MarkDeathAnim(1);   // antes do dano: a morte vira a animacao com o jato arterial
 			}
+			else if (bDirDeath)
+			{
+				Victim->MarkDeathAnim(Victim->DeathKindForHit(Dir));   // se matar: cai para o lado para onde a bala empurra
+			}
 			Victim->GetWounds()->ApplyImpact(Region, Damage);
+			if (bDirDeath)
+			{
+				Victim->ClearDeathAnimMark();
+			}
 		}
-		UE_LOG(LogEAWCombat, Log, TEXT("%s: bala acertou %s osso=%s regiao=%d a %.0f m/s (%.0f J), dano=%.0f, distancia=%.1f m"),
-			*GetOwner()->GetName(), *Victim->GetName(), *Hit.BoneName.ToString(), (int32)Region, Speed, Energy, Damage,
+		UE_LOG(LogEAWCombat, Log, TEXT("%s: bala acertou %s osso=%s regiao=%d a %.0f m/s (%.0f J), dano=%.0f, gore=%d, distancia=%.1f m"),
+			*GetOwner()->GetName(), *Victim->GetName(), *Hit.BoneName.ToString(), (int32)Region, Speed, Energy, Damage, (int32)Gore,
 			FVector::Dist(Hit.TraceStart, GetOwner()->GetActorLocation()) / 100.f);
 		MulticastBallImpact(Hit.ImpactPoint, Dir, Victim, Hit.BoneName, Energy, Region, Gore);
 	}
