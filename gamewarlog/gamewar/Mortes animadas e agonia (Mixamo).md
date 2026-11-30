@@ -31,7 +31,7 @@ As animações que o usuário baixou do Mixamo (pasta `game/dead`, fora do Git) 
 - **Morte rápida por direção (360°):** o servidor escolhe pela direção para onde o golpe/bala **empurra**, no referencial do soldado (frente/trás/lados); agachado escolhe entre cair para trás ou para a frente. Vale para golpes e tiros no **tronco, braços e pernas**.
 - **Cabeça e pescoço continuam na física** (ragdoll): degola e cabeça esfacelada precisam do corpo solto. Tiro no pescoço segue com a morte própria (artéria).
 - **Agonia (membro arrancado, 10 s):** cai com `QuedaOmbro` e se contorce com `Contorcendo` no chão; o membro sai mesmo com o corpo animado (canhão e corte de sabre/machado). No fim dos 10 s ou com o **golpe final**, o corpo **fica mole** (ragdoll a partir da pose em que estava).
-- Rede: o servidor marca a morte antes do dano (chega junto com o estado). Se no cliente a bala de canhão chegar antes da marca, ele mesmo começa a agonia; se a marca chegar logo depois de ele já ter caído na física (até 0,35 s, sem corte), troca para a animação.
+- Rede (**não testado com cliente**, só no jogo local): o servidor marca a morte antes do dano (chega junto com o estado). Se no cliente a bala de canhão chegar antes da marca, ele mesmo começa a agonia; se a marca chegar logo depois de ele já ter caído na física (até 0,35 s, sem corte), troca para a animação.
 
 ## Marca de ferimento e sangue escorrendo (Blood Impact Effect)
 - **Marca no corpo**, presa ao osso (acompanha animação e ragdoll):
@@ -56,9 +56,12 @@ As animações que o usuário baixou do Mixamo (pasta `game/dead`, fora do Git) 
 | Canhão na perna | agonia animada, perna arrancada, 10 s, corpo mole ✔ (`agonia_canhao.png`) |
 | Sabre no braço | agonia animada, braço arrancado, 10 s, corpo mole ✔ (`agonia_sabre.png`) |
 | Fio escorrendo + poça | ✔ (fotos acima) |
+| Sabre de frente / pelas costas (corpo a corpo) | `AS_Morte_Costas` / `AS_Morte_Frente` ✔ |
+| Golpe final na agonia | ✔ 2,3 s depois da queda: "golpe final" e corpo mole (vale colado no corpo, até 80 cm, de qualquer lado) |
 
-- **Não testado:** golpe final durante a agonia animada; morte por direção num golpe de sabre no tronco (testado só com tiro); pistola à queima-roupa e mosquete na cabeça (a mira automática não acertou a cabeça).
-- **Corrigido:** a cabeça esfacelada por mosquete não acontecia quando o soldado atirava com outra arma marcada na mão. Agora qualquer arma de fogo que não seja pistola conta como mosquete.
+- **Não testado:** marca de ferimento **de perto** (vista só de longe: furo nas costas, talhos escuros na calça branca); mancha na farda (decal) no corpo; pistola à queima-roupa e mosquete na cabeça (a mira automática não acertou a cabeça); renascer depois do corpo mole; a morte do próprio jogador vista da câmera dele.
+- **Reforço (não era erro do jogo):** nos testes com `-EAWArma=Mosquete` o soldado fica com o **sabre** na mão e o mosquete atira pelo teste, por isso a cabeça não esfacelava. Agora qualquer arma de fogo que não seja pistola conta como mosquete. Ainda falta ver `gore=2` e "cabeca esfacelada" no log.
+- **Contundente** (soco, coronhada sem baioneta, chute): sem talho e sem fio de sangue.
 - **Opções de teste novas:**
   - `-EAWBotGiro=graus`: bot parado e virado (0 de frente, 180 de costas, 90/−90 de lado);
   - `-EAWBotAgachado`: bot agachado;
