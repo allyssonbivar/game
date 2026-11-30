@@ -235,12 +235,63 @@ for nac in NACOES:
     unreal.log("FARDAS: %s lods=%d extent=%s verts0=%d" % (
         nome, unreal.EditorSkeletalMeshLibrary.get_lod_count(mesh), b.box_extent,
         unreal.EditorSkeletalMeshLibrary.get_num_verts(mesh, 0)))
-    for parte in ("Cabeca", "BracoE", "BracoD", "PernaE", "PernaD"):
+    for parte in ("Cabeca", "BracoE", "BracoD", "PernaE", "PernaD", "CoxaE", "CoxaD"):
         pn = "SK_Peca_%s_%s" % (nac, parte)
         pm = importar_malha(os.path.join(FBX, pn + ".fbx"), PECAS_DEST, pn)
         if pm:
             por_material(pm, mi)
             lib.save_loaded_asset(pm)
             unreal.log("FARDAS: peca " + pn)
+
+# Fragmentos (fase 1 "grande impacto", 2026-11-30): cabeca que esfacela e tronco que se parte, malhas estaticas com colisao
+# simples; materiais pelos nomes dos slots (farda da nacao, pele, olho, interior = M_Ferida).
+FRAG_DEST = DEST + "/Fragmentos"
+M_INTERIOR = lib.load_asset("/Game/Efeitos/M_Ferida")
+
+
+def importar_estatica(arquivo, destino, nome):
+    ui = unreal.FbxImportUI()
+    ui.import_mesh = True
+    ui.import_as_skeletal = False
+    ui.mesh_type_to_import = unreal.FBXImportType.FBXIT_STATIC_MESH
+    ui.import_materials = False
+    ui.import_textures = False
+    sd = ui.static_mesh_import_data
+    sd.set_editor_property("combine_meshes", True)
+    sd.set_editor_property("auto_generate_collision", True)
+    sd.set_editor_property("import_uniform_scale", 100.0)
+    sd.set_editor_property("normal_import_method", unreal.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS_AND_TANGENTS)
+    t = unreal.AssetImportTask()
+    t.filename = arquivo; t.destination_path = destino; t.destination_name = nome
+    t.automated = True; t.replace_existing = True; t.save = True; t.options = ui
+    tools.import_asset_tasks([t])
+    return lib.load_asset(destino + "/" + nome)
+
+
+try:
+    import json
+    with open(os.path.join(FBX, "fragmentos.json"), encoding="utf-8") as fh:
+        frags = json.load(fh)
+except Exception as e:
+    frags = {}
+    unreal.log_warning("FARDAS: sem fragmentos.json (%s)" % e)
+for nac, lista in frags.items():
+    mi = lib.load_asset(DEST + "/MI_Farda_" + nac)
+    for f in lista:
+        sm = importar_estatica(os.path.join(FBX, f["nome"] + ".fbx"), FRAG_DEST, f["nome"])
+        if not sm:
+            unreal.log_error("FARDAS: falhou fragmento " + f["nome"]); continue
+        mats = sm.get_editor_property("static_materials")
+        novos = []
+        for m in mats:
+            nm = str(m.get_editor_property("material_slot_name"))
+            if "Interior" in nm and M_INTERIOR: m.set_editor_property("material_interface", M_INTERIOR)
+            elif "Pele" in nm and M_PELE: m.set_editor_property("material_interface", M_PELE)
+            elif "Olho" in nm and M_OLHO: m.set_editor_property("material_interface", M_OLHO)
+            elif mi: m.set_editor_property("material_interface", mi)
+            novos.append(m)
+        sm.set_editor_property("static_materials", novos)
+        lib.save_loaded_asset(sm)
+        unreal.log("FARDAS: fragmento %s slots=%s" % (f["nome"], [str(m.get_editor_property("material_slot_name")) for m in novos]))
 lib.save_directory(DEST)
 unreal.log("FARDAS: fim")

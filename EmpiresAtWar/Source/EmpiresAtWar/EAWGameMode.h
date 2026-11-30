@@ -55,6 +55,11 @@ private:
 	// -EAWAutoTiro : o soldado do jogador mira 1,5 s, dispara, espera e recarrega, em ciclo.
 	// -EAWBotDist=N : distancia (cm) do bot de treino (padrao 300).
 	void AutoFire();
+	/** Teste -EAWTesteCanhao=PernaE|PernaD|CanelaE|BracoE|BracoD|Cabeca|Tronco|Todos (fase 1): esfera de 12 libras saindo de um cubo. */
+	void TestCannon();
+	FTimerHandle CannonTimer;
+	int32 CannonShot = 0;
+	TWeakObjectPtr<class AStaticMeshActor> CannonCube;
 	// -EAWAutoEspecial : o soldado do jogador carrega o golpe especial 3 s e solta, em ciclo.
 	void AutoSpecial();
 	float AutoPhaseTime = 0.f;

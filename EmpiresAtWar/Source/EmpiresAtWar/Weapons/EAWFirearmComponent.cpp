@@ -243,10 +243,22 @@ void UEAWFirearmComponent::HandleBallHit(const FHitResult& Hit, const FVector& V
 		float Damage = 0.f;
 		switch (Region)
 		{
+		// Fase 1 (pedido do usuario, 2026-11-30): tiro em cabeca, pescoco, peito e abdomen e sempre fatal.
 		case EBodyRegion::Head:
-		case EBodyRegion::Neck:  Damage = Energy > 60.f ? 200.f : 40.f; break;
-		case EBodyRegion::Torso: Damage = Energy > 400.f ? 160.f : 45.f; break;
+		case EBodyRegion::Neck:
+		case EBodyRegion::Torso: Damage = 200.f; break;
 		default:                 Damage = Energy > 150.f ? 45.f : 15.f; break;
+		}
+		// Cabeca que esfacela: tiro de mosquete na cabeca; de pistola so a queima-roupa (ate ~2 m).
+		uint8 Gore = 0;
+		if (Region == EBodyRegion::Head)
+		{
+			const AEAWCharacter* Sh = Cast<AEAWCharacter>(GetOwner());
+			const float Dist = Sh ? FVector::Dist(Sh->GetActorLocation(), Hit.ImpactPoint) : 9999.f;
+			if (Sh && (Sh->GetWeapon() == EEAWWeapon::Mosquete || (Sh->GetWeapon() == EEAWWeapon::Pistola && Dist <= 230.f)))
+			{
+				Gore = AEAWCharacter::Gore_ShatterHead;
+			}
 		}
 		if (const AEAWCharacter* Shooter = Cast<AEAWCharacter>(GetOwner()))
 		{
@@ -263,12 +275,12 @@ void UEAWFirearmComponent::HandleBallHit(const FHitResult& Hit, const FVector& V
 		UE_LOG(LogEAWCombat, Log, TEXT("%s: bala acertou %s osso=%s regiao=%d a %.0f m/s (%.0f J), dano=%.0f, distancia=%.1f m"),
 			*GetOwner()->GetName(), *Victim->GetName(), *Hit.BoneName.ToString(), (int32)Region, Speed, Energy, Damage,
 			FVector::Dist(Hit.TraceStart, GetOwner()->GetActorLocation()) / 100.f);
-		MulticastBallImpact(Hit.ImpactPoint, Dir, Victim, Hit.BoneName, Energy, Region);
+		MulticastBallImpact(Hit.ImpactPoint, Dir, Victim, Hit.BoneName, Energy, Region, Gore);
 	}
 	else
 	{
 		UE_LOG(LogEAWCombat, Log, TEXT("bala acertou o cenario (%s, %s) a %.0f m/s em %s"), *GetNameSafe(Hit.GetActor()), *GetNameSafe(Hit.GetComponent()), Speed, *Hit.ImpactPoint.ToString());
-		MulticastBallImpact(Hit.ImpactPoint, Hit.ImpactNormal, nullptr, NAME_None, Energy, EBodyRegion::None);
+		MulticastBallImpact(Hit.ImpactPoint, Hit.ImpactNormal, nullptr, NAME_None, Energy, EBodyRegion::None, 0);
 	}
 }
 
@@ -281,11 +293,11 @@ void UEAWFirearmComponent::MulticastShot_Implementation(FVector_NetQuantize Orig
 }
 
 void UEAWFirearmComponent::MulticastBallImpact_Implementation(FVector_NetQuantize Location, FVector_NetQuantizeNormal Dir, AActor* Victim,
-	FName Bone, float EnergyJ, EBodyRegion Region)
+	FName Bone, float EnergyJ, EBodyRegion Region, uint8 Gore)
 {
 	if (AEAWCharacter* V = Cast<AEAWCharacter>(Victim))
 	{
-		V->ReceiveBullet(Location, Dir, Bone, EnergyJ, Region);
+		V->ReceiveBullet(Location, Dir, Bone, EnergyJ, Region, Gore);
 	}
 	else
 	{

@@ -1,0 +1,376 @@
+{
+ "FR": [
+  {
+   "nome": "SM_Frag_FR_Chapeu",
+   "osso": "head",
+   "faces": 537
+  },
+  {
+   "nome": "SM_Frag_FR_Cabeca_00",
+   "osso": "head",
+   "faces": 724
+  },
+  {
+   "nome": "SM_Frag_FR_Cabeca_01",
+   "osso": "head",
+   "faces": 1320
+  },
+  {
+   "nome": "SM_Frag_FR_Cabeca_02",
+   "osso": "head",
+   "faces": 216
+  },
+  {
+   "nome": "SM_Frag_FR_Cabeca_03",
+   "osso": "head",
+   "faces": 606
+  },
+  {
+   "nome": "SM_Frag_FR_Cabeca_04",
+   "osso": "head",
+   "faces": 190
+  },
+  {
+   "nome": "SM_Frag_FR_Cabeca_05",
+   "osso": "head",
+   "faces": 950
+  },
+  {
+   "nome": "SM_Frag_FR_Cabeca_06",
+   "osso": "head",
+   "faces": 4406
+  },
+  {
+   "nome": "SM_Frag_FR_Cabeca_07",
+   "osso": "head",
+   "faces": 236
+  },
+  {
+   "nome": "SM_Frag_FR_Cabeca_08",
+   "osso": "head",
+   "faces": 3090
+  },
+  {
+   "nome": "SM_Frag_FR_Cabeca_09",
+   "osso": "head",
+   "faces": 350
+  },
+  {
+   "nome": "SM_Frag_FR_Cabeca_10",
+   "osso": "head",
+   "faces": 482
+  },
+  {
+   "nome": "SM_Frag_FR_Cabeca_11",
+   "osso": "head",
+   "faces": 280
+  },
+  {
+   "nome": "SM_Frag_FR_Cabeca_12",
+   "osso": "head",
+   "faces": 928
+  },
+  {
+   "nome": "SM_Frag_FR_Cabeca_13",
+   "osso": "head",
+   "faces": 824
+  },
+  {
+   "nome": "SM_Frag_FR_Tronco_00",
+   "osso": "spine_03",
+   "faces": 256
+  },
+  {
+   "nome": "SM_Frag_FR_Tronco_01",
+   "osso": "spine_03",
+   "faces": 108
+  },
+  {
+   "nome": "SM_Frag_FR_Tronco_02",
+   "osso": "spine_03",
+   "faces": 200
+  },
+  {
+   "nome": "SM_Frag_FR_Tronco_03",
+   "osso": "spine_03",
+   "faces": 248
+  },
+  {
+   "nome": "SM_Frag_FR_Tronco_04",
+   "osso": "spine_03",
+   "faces": 178
+  },
+  {
+   "nome": "SM_Frag_FR_Tronco_05",
+   "osso": "spine_03",
+   "faces": 180
+  },
+  {
+   "nome": "SM_Frag_FR_Tronco_06",
+   "osso": "spine_03",
+   "faces": 50
+  },
+  {
+   "nome": "SM_Frag_FR_Tronco_07",
+   "osso": "spine_03",
+   "faces": 548
+  },
+  {
+   "nome": "SM_Frag_FR_Tronco_08",
+   "osso": "spine_03",
+   "faces": 316
+  },
+  {
+   "nome": "SM_Frag_FR_Tronco_09",
+   "osso": "spine_03",
+   "faces": 142
+  },
+  {
+   "nome": "SM_Frag_FR_Tronco_10",
+   "osso": "spine_03",
+   "faces": 272
+  },
+  {
+   "nome": "SM_Frag_FR_Tronco_11",
+   "osso": "spine_03",
+   "faces": 116
+  },
+  {
+   "nome": "SM_Frag_FR_Tronco_12",
+   "osso": "spine_03",
+   "faces": 452
+  },
+  {
+   "nome": "SM_Frag_FR_Tronco_13",
+   "osso": "spine_03",
+   "faces": 212
+  },
+  {
+   "nome": "SM_Frag_FR_Tronco_14",
+   "osso": "spine_03",
+   "faces": 156
+  },
+  {
+   "nome": "SM_Frag_FR_Tronco_15",
+   "osso": "spine_03",
+   "faces": 264
+  },
+  {
+   "nome": "SM_Frag_FR_Tronco_16",
+   "osso": "spine_03",
+   "faces": 194
+  },
+  {
+   "nome": "SM_Frag_FR_Tronco_17",
+   "osso": "spine_03",
+   "faces": 132
+  },
+  {
+   "nome": "SM_Frag_FR_Tronco_18",
+   "osso": "spine_03",
+   "faces": 156
+  },
+  {
+   "nome": "SM_Frag_FR_Tronco_19",
+   "osso": "spine_03",
+   "faces": 446
+  },
+  {
+   "nome": "SM_Frag_FR_Tronco_20",
+   "osso": "spine_03",
+   "faces": 214
+  },
+  {
+   "nome": "SM_Frag_FR_Tronco_21",
+   "osso": "spine_03",
+   "faces": 218
+  },
+  {
+   "nome": "SM_Frag_FR_Tronco_22",
+   "osso": "spine_03",
+   "faces": 480
+  },
+  {
+   "nome": "SM_Frag_FR_Tronco_23",
+   "osso": "spine_03",
+   "faces": 228
+  }
+ ],
+ "GB": [
+  {
+   "nome": "SM_Frag_GB_Chapeu",
+   "osso": "head",
+   "faces": 638
+  },
+  {
+   "nome": "SM_Frag_GB_Cabeca_00",
+   "osso": "head",
+   "faces": 724
+  },
+  {
+   "nome": "SM_Frag_GB_Cabeca_01",
+   "osso": "head",
+   "faces": 1320
+  },
+  {
+   "nome": "SM_Frag_GB_Cabeca_02",
+   "osso": "head",
+   "faces": 216
+  },
+  {
+   "nome": "SM_Frag_GB_Cabeca_03",
+   "osso": "head",
+   "faces": 606
+  },
+  {
+   "nome": "SM_Frag_GB_Cabeca_04",
+   "osso": "head",
+   "faces": 190
+  },
+  {
+   "nome": "SM_Frag_GB_Cabeca_05",
+   "osso": "head",
+   "faces": 950
+  },
+  {
+   "nome": "SM_Frag_GB_Cabeca_06",
+   "osso": "head",
+   "faces": 4406
+  },
+  {
+   "nome": "SM_Frag_GB_Cabeca_07",
+   "osso": "head",
+   "faces": 236
+  },
+  {
+   "nome": "SM_Frag_GB_Cabeca_08",
+   "osso": "head",
+   "faces": 3090
+  },
+  {
+   "nome": "SM_Frag_GB_Cabeca_09",
+   "osso": "head",
+   "faces": 350
+  },
+  {
+   "nome": "SM_Frag_GB_Cabeca_10",
+   "osso": "head",
+   "faces": 482
+  },
+  {
+   "nome": "SM_Frag_GB_Cabeca_11",
+   "osso": "head",
+   "faces": 280
+  },
+  {
+   "nome": "SM_Frag_GB_Cabeca_12",
+   "osso": "head",
+   "faces": 928
+  },
+  {
+   "nome": "SM_Frag_GB_Cabeca_13",
+   "osso": "head",
+   "faces": 824
+  },
+  {
+   "nome": "SM_Frag_GB_Tronco_00",
+   "osso": "spine_03",
+   "faces": 386
+  },
+  {
+   "nome": "SM_Frag_GB_Tronco_01",
+   "osso": "spine_03",
+   "faces": 204
+  },
+  {
+   "nome": "SM_Frag_GB_Tronco_02",
+   "osso": "spine_03",
+   "faces": 232
+  },
+  {
+   "nome": "SM_Frag_GB_Tronco_03",
+   "osso": "spine_03",
+   "faces": 224
+  },
+  {
+   "nome": "SM_Frag_GB_Tronco_04",
+   "osso": "spine_03",
+   "faces": 398
+  },
+  {
+   "nome": "SM_Frag_GB_Tronco_05",
+   "osso": "spine_03",
+   "faces": 306
+  },
+  {
+   "nome": "SM_Frag_GB_Tronco_06",
+   "osso": "spine_03",
+   "faces": 132
+  },
+  {
+   "nome": "SM_Frag_GB_Tronco_07",
+   "osso": "spine_03",
+   "faces": 192
+  },
+  {
+   "nome": "SM_Frag_GB_Tronco_08",
+   "osso": "spine_03",
+   "faces": 276
+  },
+  {
+   "nome": "SM_Frag_GB_Tronco_09",
+   "osso": "spine_03",
+   "faces": 266
+  },
+  {
+   "nome": "SM_Frag_GB_Tronco_10",
+   "osso": "spine_03",
+   "faces": 340
+  },
+  {
+   "nome": "SM_Frag_GB_Tronco_11",
+   "osso": "spine_03",
+   "faces": 312
+  },
+  {
+   "nome": "SM_Frag_GB_Tronco_12",
+   "osso": "spine_03",
+   "faces": 64
+  },
+  {
+   "nome": "SM_Frag_GB_Tronco_13",
+   "osso": "spine_03",
+   "faces": 394
+  },
+  {
+   "nome": "SM_Frag_GB_Tronco_14",
+   "osso": "spine_03",
+   "faces": 44
+  },
+  {
+   "nome": "SM_Frag_GB_Tronco_15",
+   "osso": "spine_03",
+   "faces": 256
+  },
+  {
+   "nome": "SM_Frag_GB_Tronco_16",
+   "osso": "spine_03",
+   "faces": 68
+  },
+  {
+   "nome": "SM_Frag_GB_Tronco_17",
+   "osso": "spine_03",
+   "faces": 350
+  },
+  {
+   "nome": "SM_Frag_GB_Tronco_18",
+   "osso": "spine_03",
+   "faces": 266
+  },
+  {
+   "nome": "SM_Frag_GB_Tronco_19",
+   "osso": "spine_03",
+   "faces": 492
+  }
+ ]
+}

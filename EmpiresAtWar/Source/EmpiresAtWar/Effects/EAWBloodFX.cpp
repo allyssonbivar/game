@@ -15,6 +15,7 @@
 UMaterialInterface* AEAWBloodFX::StainMaterial = nullptr;
 TArray<TWeakObjectPtr<UDecalComponent>> AEAWBloodFX::Stains;
 TMap<TWeakObjectPtr<AActor>, TArray<TWeakObjectPtr<UDecalComponent>>> AEAWBloodFX::OwnedStains;
+TMap<TWeakObjectPtr<AActor>, TArray<TWeakObjectPtr<UDecalComponent>>> AEAWBloodFX::OwnedPools;
 
 AEAWBloodFX::AEAWBloodFX()
 {
@@ -70,13 +71,16 @@ void AEAWBloodFX::Burst(UWorld* World, const FVector& Location, const FVector& D
 	{
 		FX->StainOwner = InStainOwner;
 		// Como nas referencias: leque de filetes rapidos e finos, gotas e uma nevoa curta no ponto.
-		FX->AddStreaks(Location, Dir, Count * 3, Speed * 1.7f, 32.f, 1.3f);
-		FX->AddDrops(Location, Dir, Count * 2, Speed, 45.f);
-		FX->AddMist(Location, Dir, FMath::Clamp(Count / 5, 2, 6), FMath::Clamp(Speed / 12.f, 14.f, 40.f));
+		// Impactos grandes (canhao, cabeca que esfacela): menos riscos longos e mais gotas, respingos finos e nevoa - antes
+		// 500 filetes a 12 m/s viravam "palitos" vermelhos. Filetes limitados a 9 m/s.
+		const bool bBig = Count > 60;
+		FX->AddStreaks(Location, Dir, bBig ? FMath::Min(Count, 160) : Count * 3, FMath::Min(Speed * (bBig ? 1.1f : 1.7f), 900.f), bBig ? 40.f : 32.f, bBig ? 0.8f : 1.3f);
+		FX->AddDrops(Location, Dir, bBig ? Count * 3 : Count * 2, Speed, bBig ? 55.f : 45.f);
+		FX->AddMist(Location, Dir, bBig ? FMath::Clamp(Count / 12, 6, 18) : FMath::Clamp(Count / 5, 2, 6), FMath::Clamp(Speed / 12.f, 14.f, bBig ? 60.f : 40.f));
 	}
 }
 
-void AEAWBloodFX::Jet(UWorld* World, USkeletalMeshComponent* Mesh, FName Bone, const FVector& WorldPoint, const FVector& WorldDir, float Duration, float Rate,
+void AEAWBloodFX::Jet(UWorld* World, USceneComponent* Mesh, FName Bone, const FVector& WorldPoint, const FVector& WorldDir, float Duration, float Rate,
 	float InJetSpeed, bool bHeartbeat)
 {
 	if (!Mesh)
@@ -96,6 +100,7 @@ void AEAWBloodFX::Jet(UWorld* World, USkeletalMeshComponent* Mesh, FName Bone, c
 		FX->JetPhase = FMath::FRand();
 		FX->bJetHeartbeat = bHeartbeat;
 		FX->StainOwner = Mesh->GetOwner();
+		FX->StainChance = Duration > 3.f ? 0.12f : 1.f;   // jorro longo: a poca cresce, poucas manchinhas (nao estoura o limite)
 	}
 }
 
@@ -133,6 +138,11 @@ UDecalComponent* AEAWBloodFX::SpawnStain(UWorld* World, const FVector& Location,
 
 void AEAWBloodFX::ClearStainsOf(AActor* Owner)
 {
+	if (TArray<TWeakObjectPtr<UDecalComponent>>* PL = OwnedPools.Find(Owner))
+	{
+		for (TWeakObjectPtr<UDecalComponent>& D : *PL) { if (D.IsValid()) D->DestroyComponent(); }
+		OwnedPools.Remove(Owner);
+	}
 	if (TArray<TWeakObjectPtr<UDecalComponent>>* List = OwnedStains.Find(Owner))
 	{
 		for (TWeakObjectPtr<UDecalComponent>& D : *List)
@@ -146,7 +156,7 @@ void AEAWBloodFX::ClearStainsOf(AActor* Owner)
 	}
 }
 
-void AEAWBloodFX::Pool(UWorld* World, USkeletalMeshComponent* Mesh, FName Bone, float MaxSize, float GrowTime, float Delay)
+void AEAWBloodFX::Pool(UWorld* World, USceneComponent* Mesh, FName Bone, float MaxSize, float GrowTime, float Delay)
 {
 	if (!Mesh)
 	{
@@ -187,7 +197,15 @@ void AEAWBloodFX::UpdatePool(float Dt)
 		FHitResult Hit;
 		FCollisionObjectQueryParams Objects(ECC_WorldStatic);
 		const float Z = GetWorld()->LineTraceSingleByObjectType(Hit, From, From - FVector(0.f, 0.f, 300.f), Objects) ? Hit.ImpactPoint.Z : GroundZ;
-		PoolDecal = SpawnStain(GetWorld(), FVector(From.X, From.Y, Z), 10.f, StainOwner.Get(), 3, 5);
+		PoolDecal = SpawnStain(GetWorld(), FVector(From.X, From.Y, Z), 10.f, nullptr, 3, 5);
+		if (PoolDecal.IsValid())
+		{
+			// a poca sai da lista das manchas (que tem limite e apaga as mais antigas) e vai para a do dono
+			Stains.Remove(PoolDecal);
+			TArray<TWeakObjectPtr<UDecalComponent>>& PL = OwnedPools.FindOrAdd(StainOwner);
+			PL.Add(PoolDecal);
+			while (PL.Num() > 12) { if (PL[0].IsValid()) PL[0]->DestroyComponent(); PL.RemoveAt(0); }
+		}
 		if (!PoolDecal.IsValid())
 		{
 			PoolTime = -1.f;
@@ -250,6 +268,8 @@ void AEAWBloodFX::Tick(float Dt)
 		if (JetMesh.IsValid() && JetTime < JetDuration)
 		{
 			const FTransform BoneTM = JetMesh->GetSocketTransform(JetBone);
+			GroundTimer -= Dt;
+			if (GroundTimer <= 0.f) { GroundTimer = 0.3f; FindGround(BoneTM.GetLocation() + FVector(0.f, 0.f, 20.f)); }
 			const float Fade = 1.f - JetTime / JetDuration;
 			const float Bpm = FMath::Lerp(60.f, 95.f, Fade);
 			JetPhase += Dt * Bpm / 60.f;
@@ -296,7 +316,7 @@ void AEAWBloodFX::Tick(float Dt)
 		Dr.P += Dr.V * Dt;
 		if (Dr.Kind != EKind::Mist && Dr.P.Z <= GroundZ + 0.5f)
 		{
-			if (FMath::FRand() < (Dr.Kind == EKind::Streak ? 0.45f : 0.2f))
+			if (FMath::FRand() < (Dr.Kind == EKind::Streak ? 0.45f : 0.2f) * StainChance)
 			{
 				SpawnStain(GetWorld(), FVector(Dr.P.X, Dr.P.Y, GroundZ), 5.f + 10.f * Dr.Size, StainOwner.Get());
 			}
@@ -328,8 +348,9 @@ void AEAWBloodFX::Tick(float Dt)
 		if (Dr.Kind == EKind::Streak)
 		{
 			// Filete: comprimento pelo rastro de ~35 ms de voo (o olho ve um risco, nao uma gota).
-			const float Len = FMath::Clamp(Dr.V.Size() * 0.06f, 8.f, 70.f) * Dr.Size;
-			Idx = Sprites->AddInstanceWorldSpace(EAWSprites::Stretched(Dr.P - Dr.V.GetSafeNormal() * Len * 0.3f, Dr.V, Cam, Len, Len * 0.6f));
+			// risco mais curto e fino (o rastro de ~30 ms do sangue, nao um palito); gotas grossas no fim do voo
+			const float Len = FMath::Clamp(Dr.V.Size() * 0.035f, 6.f, 38.f) * Dr.Size;
+			Idx = Sprites->AddInstanceWorldSpace(EAWSprites::Stretched(Dr.P - Dr.V.GetSafeNormal() * Len * 0.3f, Dr.V, Cam, Len, Len * 0.42f));
 		}
 		else
 		{

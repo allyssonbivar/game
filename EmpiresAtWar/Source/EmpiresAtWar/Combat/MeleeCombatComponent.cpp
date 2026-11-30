@@ -795,6 +795,26 @@ void UMeleeCombatComponent::TraceBlade()
 	}
 
 	PrevBladePoints = Points;
+
+	// Golpe final (2026-11-30): a lamina passa alto demais para um corpo deitado. No meio do golpe, se ha um soldado
+	// agonizando a ate 2 m na frente (cone de 60 graus), o golpe acerta o peito dele.
+	if (GetOwner()->HasAuthority() && HitThisSwing.Num() == 0 && GetStateAlpha() >= 0.4f && Rep.Direction != EAttackDirection::Kick)
+	{
+		const FVector O = GetOwner()->GetActorLocation(), F = GetOwner()->GetActorForwardVector();
+		for (TActorIterator<AEAWCharacter> It(GetWorld()); It; ++It)
+		{
+			AEAWCharacter* C = *It;
+			if (C == GetOwner() || !C->GetWounds() || !C->GetWounds()->IsAgonizing()) continue;
+			const FVector P = C->GetMesh()->GetSocketLocation(TEXT("spine_02"));
+			const FVector D = P - O;
+			if (D.Size2D() > 200.f || FVector::DotProduct(D.GetSafeNormal2D(), F) < 0.5f) continue;
+			FHitResult H;
+			H.Actor = C; H.Component = C->GetMesh(); H.BoneName = TEXT("spine_02");
+			H.ImpactPoint = H.Location = P; H.TraceStart = O; H.TraceEnd = P; H.bBlockingHit = true;
+			ResolveHit(H);
+			break;
+		}
+	}
 }
 
 void UMeleeCombatComponent::ResolveHit(const FHitResult& Hit)
@@ -911,6 +931,14 @@ void UMeleeCombatComponent::ResolveHit(const FHitResult& Hit)
 	}
 	const float* RegionMult = Config.RegionDamageMultiplier.Find(Region);
 	float Damage = (Spec ? Spec->BaseDamage : 30.f) * (RegionMult ? *RegionMult : 1.f);
+	// Fase 1 (2026-11-30): espadada/machadada na cabeca (corte, nao estocada) mata na hora (e a cabeca esfacela no visual).
+	if (Region == EBodyRegion::Head && Rep.Direction != EAttackDirection::Stab && Rep.Direction != EAttackDirection::Kick)
+	{
+		if (const AEAWCharacter* A = Cast<AEAWCharacter>(Owner))
+		{
+			if (A->GetWeapon() == EEAWWeapon::Sabre || A->GetWeapon() == EEAWWeapon::Machado) Damage = FMath::Max(Damage, 999.f);
+		}
+	}
 	// (sem golpe final: a sequencia e como a da referencia)
 
 	// Colega de time (mesma nacao): metade do dano (referencia: fServerTeamDamagePercent = 0,5).
@@ -931,7 +959,26 @@ void UMeleeCombatComponent::ResolveHit(const FHitResult& Hit)
 	{
 		VictimSoldier->MarkDeathAnim(2);
 	}
-	UGameplayStatics::ApplyPointDamage(Victim, Damage, HitDirection, Hit, InstigatorController, Owner, UDamageType::StaticClass());
+	// Agonia (2026-11-30): o golpe que mataria arrancando um braco/perna deixa o soldado caido 10 s (pode levar o golpe final).
+	bool bAgony = false;
+	if (const AEAWCharacter* A = Cast<AEAWCharacter>(Owner))
+	{
+		AEAWCharacter* VS = Cast<AEAWCharacter>(Victim);
+		UWoundComponent* VW = VS ? VS->GetWounds() : nullptr;
+		const EEAWWeapon Wp = A->GetWeapon();
+		const bool bCutDir = Rep.Direction != EAttackDirection::Stab && Rep.Direction != EAttackDirection::Kick;
+		const bool bArmCut = Region == EBodyRegion::Arms && Wp != EEAWWeapon::Mosquete && Wp != EEAWWeapon::Desarmado;
+		const bool bLegCut = Region == EBodyRegion::Legs && (Wp == EEAWWeapon::Sabre || Wp == EEAWWeapon::Machado) && bCutDir;
+		if (VW && VW->CanFight() && (bArmCut || bLegCut) && Damage >= VW->GetHealth())
+		{
+			VW->EnterAgony(10.f);
+			bAgony = true;
+		}
+	}
+	if (!bAgony)
+	{
+		UGameplayStatics::ApplyPointDamage(Victim, Damage, HitDirection, Hit, InstigatorController, Owner, UDamageType::StaticClass());
+	}
 	if (VictimSoldier)
 	{
 		VictimSoldier->ClearDeathAnimMark();

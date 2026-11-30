@@ -29,13 +29,13 @@ public:
 	static void Burst(UWorld* World, const FVector& Location, const FVector& Dir, int32 Count, float Speed, AActor* StainOwner = nullptr);
 
 	/** Poca de sangue embaixo do osso: aparece depois de Delay s (corpo no chao) e cresce ate MaxSize cm em GrowTime s. */
-	static void Pool(UWorld* World, USkeletalMeshComponent* Mesh, FName Bone, float MaxSize, float GrowTime, float Delay);
+	static void Pool(UWorld* World, USceneComponent* Mesh, FName Bone, float MaxSize, float GrowTime, float Delay);
 
 	/** Apaga o sangue no chao deixado por este soldado (ao renascer / sair do jogo). */
 	static void ClearStainsOf(AActor* Owner);
 
 	/** Jato pulsante preso ao osso Bone (o ponto e a direcao acompanham o osso, mesmo em ragdoll). */
-	static void Jet(UWorld* World, USkeletalMeshComponent* Mesh, FName Bone, const FVector& WorldPoint, const FVector& WorldDir, float Duration, float Rate,
+	static void Jet(UWorld* World, USceneComponent* Mesh, FName Bone, const FVector& WorldPoint, const FVector& WorldDir, float Duration, float Rate,
 		float JetSpeed = 320.f, bool bHeartbeat = true);
 
 	/** Mancha no chao. Fica ate o dono renascer (com dono) ou ate passar de 300 no mundo (sem dono). Variant 0..2 = respingo, 3 = poca. */
@@ -65,7 +65,9 @@ private:
 	float GroundZ = -100000.f;
 
 	// Jato
-	TWeakObjectPtr<USkeletalMeshComponent> JetMesh;
+	TWeakObjectPtr<USceneComponent> JetMesh;
+	float GroundTimer = 0.f;     // o chao e medido de novo enquanto o corpo/pedaco cai
+	float StainChance = 1.f;     // jorros longos deixam menos manchinhas (a poca e que cresce)
 	FName JetBone;
 	FVector JetLocalPoint = FVector::ZeroVector;
 	FVector JetLocalDir = FVector::UpVector;
@@ -78,7 +80,7 @@ private:
 	TWeakObjectPtr<AActor> StainOwner;   // dono das manchas que este efeito deixa no chao
 
 	// Poca
-	TWeakObjectPtr<USkeletalMeshComponent> PoolMesh;
+	TWeakObjectPtr<USceneComponent> PoolMesh;
 	FName PoolBone;
 	TWeakObjectPtr<class UDecalComponent> PoolDecal;
 	float PoolMax = 0.f;
@@ -97,4 +99,5 @@ private:
 	static UMaterialInterface* StainMaterial;
 	static TArray<TWeakObjectPtr<class UDecalComponent>> Stains;
 	static TMap<TWeakObjectPtr<AActor>, TArray<TWeakObjectPtr<class UDecalComponent>>> OwnedStains;
+	static TMap<TWeakObjectPtr<AActor>, TArray<TWeakObjectPtr<class UDecalComponent>>> OwnedPools;   // pocas: fora do limite das manchas
 };

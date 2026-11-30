@@ -14,6 +14,7 @@ atualizado: 2026-11-28
 - [[Testes de animação]] — como testamos e os resultados de cada animação
 - [[Combinados]] — regras de trabalho
 - [[Próximos passos]]
+- [[Grande impacto - fase 1 (sangue, canhão, cabeça)]] — desmembramento em 3 fases; fase 1 em andamento
 - [[Efeitos de sangue - impacto (referência visual)]] — imagens do usuário: explosão da cabeça, pescoço jorrando, fio escorrendo, estocada; o que temos e o que falta
 - [[Reação a explosão e empurrão]] — granada/obus: dano em raio, reação de 4 lados, empurrão, ragdoll; animações no Mixamo/ActorCore
 - [[Replay de morte cinematográfico]] — ideia: replay da morte com 4 câmeras e câmera lenta, depois a tela de renascer

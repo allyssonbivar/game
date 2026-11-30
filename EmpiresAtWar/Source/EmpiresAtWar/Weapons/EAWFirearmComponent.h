@@ -73,7 +73,7 @@ protected:
 	UFUNCTION(NetMulticast, Unreliable)
 	void MulticastShot(FVector_NetQuantize Origin, FVector_NetQuantizeNormal Dir);
 	UFUNCTION(NetMulticast, Unreliable)
-	void MulticastBallImpact(FVector_NetQuantize Location, FVector_NetQuantizeNormal Dir, AActor* Victim, FName Bone, float EnergyJ, EBodyRegion Region);
+	void MulticastBallImpact(FVector_NetQuantize Location, FVector_NetQuantizeNormal Dir, AActor* Victim, FName Bone, float EnergyJ, EBodyRegion Region, uint8 Gore);
 
 	void SetState(EFirearmState NewState, uint8 Stage, float Duration);
 	void OnStateTimer();

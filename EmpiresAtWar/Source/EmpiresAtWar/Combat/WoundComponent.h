@@ -90,6 +90,13 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category = "Ferimento")
 	EWoundLife ApplyImpact(EBodyRegion Region, float Damage);
 
+	/** Agonia (2026-11-30, ideia do usuario; a referencia nao tem): membro arrancado -> caido, sangrando, Seconds segundos;
+	 *  qualquer dano nesse tempo e o golpe final; se ninguem vier, morre no fim. Servidor. */
+	void EnterAgony(float Seconds);
+	bool IsAgonizing() const { return Life == EWoundLife::Incapacitated && bUseHealthPool; }
+	/** Segundos que faltam da agonia (so no servidor; nos clientes conta pelo proprio relogio). */
+	float AgonyEndTime = -1.f;
+
 	UFUNCTION(BlueprintPure, Category = "Ferimento")
 	EWoundLife GetLife() const { return Life; }
 

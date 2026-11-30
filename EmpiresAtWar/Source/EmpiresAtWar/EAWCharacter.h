@@ -18,6 +18,20 @@ class UMeleeCombatComponent;
  * Soldado do prototipo: camera em primeira pessoa, arma procedural,
  * hitboxes por regiao do corpo (ate existir um esqueleto proprio) e ferimentos.
  */
+/** Respingo/pedaco de sangue grudado na tela (fase 1: cabeca/tronco explodindo perto do jogador). Posicao 0..1 da tela. */
+struct FEAWScreenSplat
+{
+	FVector2D Pos;
+	float Size;     // fracao da altura da tela
+	float Rot;      // graus
+	uint8 Tile;     // quadro do atlas T_Sangue_Mancha (0..2 respingo)
+	FLinearColor Color;
+	float Slide;    // escorre (fracao da tela por segundo)
+	float DripSpeed = 0.f;   // fio que escorre para baixo a partir do respingo (fracao da altura por segundo; 0 = sem fio)
+	float DripMax = 0.f;     // comprimento maximo do fio (fracao da altura)
+	float DripW = 0.f;       // largura do fio (fracao da altura)
+};
+
 UCLASS()
 class EMPIRESATWAR_API AEAWCharacter : public ACharacter
 {
@@ -269,6 +283,11 @@ protected:
 public:
 	/** Vermelho na tela do dono quando e atingido (0..1). Lido pelo AEAWHUD. */
 	float GetDamageFlash() const { return DamageFlash; }
+	/** Fase 1 (2026-11-30): pedacos e sangue na tela por 3 s quando uma cabeca/tronco explode perto. */
+	void AddScreenGore(float Amount);
+	const TArray<FEAWScreenSplat>& GetScreenSplats() const { return ScreenSplats; }
+	float GetScreenGoreAge() const { return ScreenGoreAge; }
+	static constexpr float ScreenGoreLife = 3.f;
 
 	// ---------- Nacao (farda) ----------
 	// 0 = Franca (fuzileiro de linha 1812), 1 = Gra-Bretanha (infantaria de linha 1812). O GameMode escolhe antes do
@@ -282,6 +301,17 @@ public:
 	/** Registra o golpe recebido (todas as maquinas); se o soldado caiu, tenta desmembrar. */
 	void NoteHit(EBodyRegion Region, const FVector& Location, const FVector& Dir, bool bAllowDismember = true, bool bAllowArm = true, bool bAllowLeg = true);
 
+	// ---------- Fase 1 "grande impacto" (2026-11-30): bala de canhao, cabeca que esfacela, corpo partido ----------
+	/** Resultado decidido pelo servidor (cada maquina so desenha). */
+	enum EGoreKind : uint8 { Gore_None = 0, Gore_Sever = 1, Gore_ShatterHead = 2, Gore_ShatterTorso = 3 };
+	/** Servidor -> todas as maquinas: impacto enorme no osso Bone (Force em cm/s, empurra corpo e pedacos). */
+	UFUNCTION(NetMulticast, Reliable)
+	void MulticastGore(uint8 Kind, FName Bone, FVector_NetQuantize Point, FVector_NetQuantizeNormal Dir, float Force);
+	/** Local: o corpo cai (ragdoll) e o membro sai / a cabeca esfacela / o corpo se parte. */
+	void ApplyGore(uint8 Kind, FName Bone, const FVector& Point, const FVector& Dir, float Force);
+	/** O que uma bala de canhao faz pelo osso atingido (cabeca/pescoco: esfacela; tronco e quadril: parte o corpo; membro: arranca). */
+	static uint8 GoreForBone(FName Bone);
+
 	// ---------- Armas ----------
 	virtual void PossessedBy(AController* NewController) override;
 	UEAWFirearmComponent* GetFirearm() const { return Firearm; }
@@ -294,7 +324,7 @@ public:
 	/** Todas as maquinas: clarao, fumaca, coice. */
 	void PlayShotEffects(const FVector& Dir);
 	/** Todas as maquinas: ferida de bala no corpo, sangue, reacao ou queda. */
-	void ReceiveBullet(const FVector& Location, const FVector& Dir, FName Bone, float EnergyJ, EBodyRegion Region);
+	void ReceiveBullet(const FVector& Location, const FVector& Dir, FName Bone, float EnergyJ, EBodyRegion Region, uint8 Gore = 0);
 
 protected:
 	/** Pecas soltas (mesmo esqueleto do soldado, so os vertices do membro). */
@@ -303,9 +333,11 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Sangue") class USkeletalMesh* PecaBracoD = nullptr;
 	UPROPERTY(EditAnywhere, Category = "Sangue") class USkeletalMesh* PecaPernaE = nullptr;
 	UPROPERTY(EditAnywhere, Category = "Sangue") class USkeletalMesh* PecaPernaD = nullptr;
+	UPROPERTY(EditAnywhere, Category = "Sangue") class USkeletalMesh* PecaCoxaE = nullptr;   // perna inteira (bala de canhao na coxa)
+	UPROPERTY(EditAnywhere, Category = "Sangue") class USkeletalMesh* PecaCoxaD = nullptr;
 	/** Fardas por nacao: corpo (com LODs) e pecas do corte [nacao * 5 + (cabeca, bracoE, bracoD, pernaE, pernaD)]. */
 	UPROPERTY() class USkeletalMesh* MeshNacao[2];
-	UPROPERTY() class USkeletalMesh* PecasNacao[10];
+	UPROPERTY() class USkeletalMesh* PecasNacao[14];   // [nacao * 7 + (cabeca, bracoE, bracoD, pernaE, pernaD, coxaE, coxaD)]
 	UPROPERTY() class UStaticMesh* CapMesh = nullptr;
 	UPROPERTY() class UMaterialInterface* CapMaterial = nullptr;
 
@@ -531,6 +563,18 @@ protected:
 	FVector LastHitLocation = FVector::ZeroVector;
 	float LastHitTime = -100.f;
 	FName CutBone = NAME_None;
+	TArray<FName> HiddenBones;   // ossos escondidos pelo gore (voltam no reset)
+	TArray<FEAWScreenSplat> ScreenSplats;
+	float ScreenGoreAge = 99.f;
+	float AgonyTime = 0.f, AgonyNext = 0.f;
+	/** Jogadores (desta maquina) dentro do raio recebem sangue e pedacos na tela. */
+	void SplashNearbyCameras(const FVector& Center, float Radius, float Amount);
+	class USkeletalMeshComponent* SpawnLimbPiece(FName Bone, class USkeletalMesh* PieceMesh, const FVector& Fling);
+	void CutLimbAt(FName Bone, class USkeletalMesh* PieceMesh, float Diameter, const FVector& Fling, bool bHeavy);
+	void ShatterHead(const FVector& Point, const FVector& Dir, float Force);
+	void ShatterTorso(const FVector& Point, const FVector& Dir, float Force);
+	void SpawnFragments(const FString& Part, FName RefBone, const FVector& Dir, float Speed);
+	void HideGoreBone(FName Bone);
 	float DamageFlash = 0.f;
 
 	UPROPERTY(Replicated)

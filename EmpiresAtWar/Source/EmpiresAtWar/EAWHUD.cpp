@@ -5,6 +5,7 @@
 #include "Combat/WoundComponent.h"
 #include "Weapons/EAWDroppedWeapon.h"
 #include "Engine/Canvas.h"
+#include "Engine/Texture2D.h"
 #include "Engine/Engine.h"
 #include "Engine/Font.h"
 #include "GameFramework/PlayerController.h"
@@ -53,6 +54,40 @@ void AEAWHUD::DrawHUD()
 		DrawRect(Edge, 0.f, H - B, W, B);
 		DrawRect(Edge, 0.f, B, B, H - 2.f * B);
 		DrawRect(Edge, W - B, B, B, H - 2.f * B);
+	}
+
+	// Fase 1 (2026-11-30): sangue e pedacos grudados na tela por 3 s (cabeca/tronco explodindo perto). Respingos com o atlas
+	// das manchas de sangue; os pedacos escorrem devagar; tudo some no ultimo 0,7 s.
+	if (AEAWBloodFX::IsGoreEnabled() && Soldier->GetScreenSplats().Num() > 0 && Soldier->GetScreenGoreAge() < AEAWCharacter::ScreenGoreLife)
+	{
+		static UTexture2D* SplatTex = LoadObject<UTexture2D>(nullptr, TEXT("/Game/Efeitos/T_Sangue_Mancha.T_Sangue_Mancha"));
+		const float Age = Soldier->GetScreenGoreAge();
+		const float Fade = FMath::Clamp((AEAWCharacter::ScreenGoreLife - Age) / 0.7f, 0.f, 1.f);
+		if (SplatTex)
+		{
+			// escorridos primeiro (ficam por baixo dos respingos): o respingo esticado na vertical vira o fio, com a gota mais
+			// grossa na ponta; o fio cresce rapido e freia ate o comprimento maximo
+			for (const FEAWScreenSplat& Sp : Soldier->GetScreenSplats())
+			{
+				if (Sp.DripSpeed <= 0.f) continue;
+				const float T = FMath::Min(1.f, Age * Sp.DripSpeed / FMath::Max(0.01f, Sp.DripMax));
+				const float Len = Sp.DripMax * (1.f - FMath::Square(1.f - T)) * H;
+				if (Len < 2.f) continue;
+				const float Wd = Sp.DripW * H;
+				const float X0 = Sp.Pos.X * W - Wd * 0.5f, Y0 = (Sp.Pos.Y + Sp.Slide * Age) * H;
+				FLinearColor C = Sp.Color; C.A *= Fade * 0.95f;
+				DrawTexture(SplatTex, X0, Y0, Wd, Len, (Sp.Tile % 2) * 0.5f + 0.2f, (Sp.Tile / 2) * 0.5f + 0.05f, 0.1f, 0.4f, C, BLEND_Translucent);
+				const float G = Wd * 2.2f;   // gota na ponta
+				DrawTexture(SplatTex, Sp.Pos.X * W - G * 0.5f, Y0 + Len - G * 0.5f, G, G * 1.2f, (Sp.Tile % 2) * 0.5f + 0.15f, (Sp.Tile / 2) * 0.5f + 0.15f, 0.2f, 0.2f, C, BLEND_Translucent);
+			}
+			for (const FEAWScreenSplat& Sp : Soldier->GetScreenSplats())
+			{
+				const float Sz = Sp.Size * H;
+				const float X = Sp.Pos.X * W - Sz * 0.5f, Y = (Sp.Pos.Y + Sp.Slide * Age) * H - Sz * 0.5f;
+				FLinearColor C = Sp.Color; C.A *= Fade;
+				DrawTexture(SplatTex, X, Y, Sz, Sz, (Sp.Tile % 2) * 0.5f, (Sp.Tile / 2) * 0.5f, 0.5f, 0.5f, C, BLEND_Translucent, 1.f, false, Sp.Rot, FVector2D(0.5f, 0.5f));
+			}
+		}
 	}
 
 	// Golpe especial: barra de carga (segurar o ataque com W por 3 s); cheia = solta com W.

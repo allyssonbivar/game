@@ -722,7 +722,9 @@ if ETAPA == "preview":
 EXPORT = os.path.normpath(os.path.join(AQUI, "..", "Export"))
 DADOS = os.path.join(AQUI, "dados")
 LODS = (1.0, 0.45, 0.2, 0.08)
-SUBARVORE = {"Cabeca": "neck_01", "BracoE": "upperarm_l", "BracoD": "upperarm_r", "PernaE": "calf_l", "PernaD": "calf_r"}
+SUBARVORE = {"Cabeca": "neck_01", "BracoE": "upperarm_l", "BracoD": "upperarm_r", "PernaE": "calf_l", "PernaD": "calf_r",
+             # fase 1 "grande impacto" (2026-11-30): bala de canhao na coxa leva a perna inteira
+             "CoxaE": "thigh_l", "CoxaD": "thigh_r"}
 
 
 def ativar(ob):
@@ -960,6 +962,116 @@ def peca_membro(ob, osso, nome):
     return po
 
 
+# ---------------------------------------------------------------- fragmentos (fase 1 "grande impacto", 2026-11-30)
+# Cabeca que esfacela e tronco que se parte: pedacos feitos da malha de verdade (pele + farda), com o corte fechado por um
+# "interior" vermelho (material proprio). Vertices nas coordenadas da pose de repouso (origem = origem do personagem):
+# no jogo cada pedaco nasce no lugar do osso, com a variacao do osso desde a pose de repouso.
+TAM_MAX = {"Cabeca": 0.14, "Tronco": 0.26}   # m: maior medida de cada pedaco
+FRAG = {   # nome -> (ossos, cortes, osso que o jogo usa para posicionar)
+    "Cabeca": ({"head", "head_end"}, 3, "head"),
+    "Tronco": ({"spine_01", "spine_02", "spine_03", "spine_04", "clavicle_l", "clavicle_r"}, 3, "spine_03"),
+}
+
+
+def _sub_de_pesos(ob, ossos, minimo=0.5):
+    gi = {g.index: g.name for g in ob.vertex_groups}
+    return [sum(g.weight for g in v.groups if gi[g.group] in ossos) > minimo for v in ob.data.vertices]
+
+
+def fragmentos(base, nac):
+    """Exporta SM_Frag_<nac>_<Parte>_NN.fbx (pedacos) e SM_Frag_<nac>_Chapeu.fbx; devolve a lista para o import."""
+    import random
+    rnd = random.Random(7)
+    mats = [m.name if m else "" for m in base.data.materials]
+    i_farda = next((i for i, n in enumerate(mats) if "Farda" in n), 0)
+    interior = bpy.data.materials.get("M_Interior") or bpy.data.materials.new("M_Interior")
+    saida = []
+    for parte, (ossos, cortes, osso_ref) in FRAG.items():
+        dentro = _sub_de_pesos(base, ossos)
+        bm = bmesh.new(); bm.from_mesh(base.data)
+        bm.verts.ensure_lookup_table()
+        bmesh.ops.delete(bm, geom=[f for f in bm.faces if not all(dentro[v.index] for v in f.verts)], context='FACES')
+        bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+        mw = base.matrix_world
+        for v in bm.verts:
+            v.co = mw @ v.co
+        if parte == "Cabeca":   # a barretina sai inteira (voa separada); o resto e pele
+            chap = [f for f in bm.faces if f.material_index == i_farda and f.calc_center_median().z > B["head"][0].z + 0.04]
+            if chap:
+                bc = bm.copy()
+                keep = {f.index for f in chap}
+                bc.faces.ensure_lookup_table()
+                bmesh.ops.delete(bc, geom=[f for f in bc.faces if f.index not in keep], context='FACES')
+                bmesh.ops.delete(bc, geom=[v for v in bc.verts if not v.link_faces], context='VERTS')
+                saida.append(_exportar_frag(bc, base, interior, "SM_Frag_%s_Chapeu" % nac, osso_ref, False))
+                bmesh.ops.delete(bm, geom=[f for f in chap if f.is_valid], context='FACES')
+                bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context='VERTS')
+        # Corta cada pedaco ao meio (plano aleatorio pelo centro dele) ate ficar menor que o limite: antes 3 cortes fixos
+        # deixavam no tronco uma placa comprida da casaca (parecia uma tabua vermelha voando).
+        limite = TAM_MAX[parte]
+        pedacos, prontos = [bm], []
+        while pedacos:
+            pc = pedacos.pop()
+            xs = [v.co for v in pc.verts]
+            lo = Vector((min(c.x for c in xs), min(c.y for c in xs), min(c.z for c in xs)))
+            hi = Vector((max(c.x for c in xs), max(c.y for c in xs), max(c.z for c in xs)))
+            tam = hi - lo
+            if max(tam) <= limite or len(pc.faces) < 24 or len(prontos) + len(pedacos) > 40:
+                prontos.append(pc); continue
+            eixo = max(range(3), key=lambda i: tam[i])   # corta atravessando o lado mais comprido, com inclinacao aleatoria
+            n = Vector((0, 0, 0)); n[eixo] = 1.0
+            n = (n + Vector((rnd.uniform(-0.35, 0.35), rnd.uniform(-0.35, 0.35), rnd.uniform(-0.35, 0.35)))).normalized()
+            co = (lo + hi) * 0.5 + tam * rnd.uniform(-0.12, 0.12) * 0.5
+            for lado in (1, -1):
+                b2 = pc.copy()
+                bmesh.ops.bisect_plane(b2, geom=b2.verts[:] + b2.edges[:] + b2.faces[:], plane_co=co, plane_no=n * lado, clear_inner=True)
+                bmesh.ops.delete(b2, geom=[v for v in b2.verts if not v.link_faces], context='VERTS')
+                if len(b2.faces) >= 8:
+                    pedacos.append(b2)
+                else:
+                    b2.free()
+            pc.free()
+        pedacos = prontos
+        for k, pc in enumerate(pedacos):
+            saida.append(_exportar_frag(pc, base, interior, "SM_Frag_%s_%s_%02d" % (nac, parte, k), osso_ref, True))
+    return saida
+
+
+def _exportar_frag(bmx, base, interior, nome, osso_ref, fechar):
+    me = bpy.data.meshes.new(nome)
+    for m in base.data.materials:
+        me.materials.append(m)
+    me.materials.append(interior)
+    i_int = len(me.materials) - 1
+    if fechar:
+        # Interior vermelho: copia da casca virada para dentro (4 mm para dentro). Fechar os furos criava placas grandes
+        # (tronco) ou nao fechava (cabeca: furos grandes, o pedaco ficava oco e transparente por dentro).
+        bmx.verts.ensure_lookup_table(); bmx.normal_update()
+        orig = list(bmx.faces)
+        r = bmesh.ops.duplicate(bmx, geom=orig)
+        novas = [g for g in r["geom"] if isinstance(g, bmesh.types.BMFace)]
+        vs = {v for f in novas for v in f.verts}
+        for v in vs:
+            v.co = v.co - v.normal * 0.004
+        bmesh.ops.reverse_faces(bmx, faces=novas)
+        for f in novas:
+            f.material_index = i_int
+            f.smooth = True
+    for f in bmx.faces:
+        if f.material_index != i_int:
+            f.smooth = True
+    bmx.to_mesh(me); bmx.free()
+    ob = bpy.data.objects.new(nome, me)
+    bpy.context.scene.collection.objects.link(ob)
+    for o in bpy.context.view_layer.objects:
+        o.select_set(False)
+    ob.select_set(True); bpy.context.view_layer.objects.active = ob
+    bpy.ops.export_scene.fbx(filepath=os.path.join(EXPORT, nome + ".fbx"), use_selection=True, object_types={'MESH'},
+                             apply_scale_options='FBX_SCALE_ALL', global_scale=1.0, apply_unit_scale=True,
+                             mesh_smooth_type='FACE', use_mesh_modifiers=False, use_tspace=True, bake_anim=False)
+    return {"nome": nome, "osso": osso_ref, "faces": len(me.polygons)}
+
+
 def exportar_nacao(nac):
     col, mats, ob = construir(nac)
     uv_atlas(ob)
@@ -987,6 +1099,7 @@ def exportar_nacao(nac):
         po = peca_membro(base, osso, "SK_Peca_%s_%s" % (nac, nome))
         exportar_fbx([po], os.path.join(EXPORT, "SK_Peca_%s_%s.fbx" % (nac, nome)))
         info["peca_" + nome] = len(po.data.polygons)
+    info["fragmentos"] = fragmentos(base, nac)
     return info
 
 
@@ -995,4 +1108,6 @@ if ETAPA == "exportar":
     for nac in (ARGS[1:] or ["FR", "GB"]):
         res[nac] = exportar_nacao(nac)
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(DADOS, "fardas_gerado.blend"), copy=True)
+    with open(os.path.join(EXPORT, "fragmentos.json"), "w", encoding="utf-8") as fh:   # lista para o import_fardas.py
+        json.dump({nac: r.get("fragmentos", []) for nac, r in res.items()}, fh, indent=1)
     print("RESULT", json.dumps(res))

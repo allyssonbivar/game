@@ -164,11 +164,15 @@ AEAWCharacter::AEAWCharacter()
 		EAW_PECA(2, "/Game/Personagem/Fardas/Pecas/SK_Peca_FR_BracoD.SK_Peca_FR_BracoD");
 		EAW_PECA(3, "/Game/Personagem/Fardas/Pecas/SK_Peca_FR_PernaE.SK_Peca_FR_PernaE");
 		EAW_PECA(4, "/Game/Personagem/Fardas/Pecas/SK_Peca_FR_PernaD.SK_Peca_FR_PernaD");
-		EAW_PECA(5, "/Game/Personagem/Fardas/Pecas/SK_Peca_GB_Cabeca.SK_Peca_GB_Cabeca");
-		EAW_PECA(6, "/Game/Personagem/Fardas/Pecas/SK_Peca_GB_BracoE.SK_Peca_GB_BracoE");
-		EAW_PECA(7, "/Game/Personagem/Fardas/Pecas/SK_Peca_GB_BracoD.SK_Peca_GB_BracoD");
-		EAW_PECA(8, "/Game/Personagem/Fardas/Pecas/SK_Peca_GB_PernaE.SK_Peca_GB_PernaE");
-		EAW_PECA(9, "/Game/Personagem/Fardas/Pecas/SK_Peca_GB_PernaD.SK_Peca_GB_PernaD");
+		EAW_PECA(5, "/Game/Personagem/Fardas/Pecas/SK_Peca_FR_CoxaE.SK_Peca_FR_CoxaE");
+		EAW_PECA(6, "/Game/Personagem/Fardas/Pecas/SK_Peca_FR_CoxaD.SK_Peca_FR_CoxaD");
+		EAW_PECA(7, "/Game/Personagem/Fardas/Pecas/SK_Peca_GB_Cabeca.SK_Peca_GB_Cabeca");
+		EAW_PECA(8, "/Game/Personagem/Fardas/Pecas/SK_Peca_GB_BracoE.SK_Peca_GB_BracoE");
+		EAW_PECA(9, "/Game/Personagem/Fardas/Pecas/SK_Peca_GB_BracoD.SK_Peca_GB_BracoD");
+		EAW_PECA(10, "/Game/Personagem/Fardas/Pecas/SK_Peca_GB_PernaE.SK_Peca_GB_PernaE");
+		EAW_PECA(11, "/Game/Personagem/Fardas/Pecas/SK_Peca_GB_PernaD.SK_Peca_GB_PernaD");
+		EAW_PECA(12, "/Game/Personagem/Fardas/Pecas/SK_Peca_GB_CoxaE.SK_Peca_GB_CoxaE");
+		EAW_PECA(13, "/Game/Personagem/Fardas/Pecas/SK_Peca_GB_CoxaD.SK_Peca_GB_CoxaD");
 #undef EAW_PECA
 	}
 	AnimGuarda = A_Guarda.Object; AnimCorteEsq = A_CorteEsq.Object; AnimCorteDir = A_CorteDir.Object; AnimDeCima = A_DeCima.Object;
@@ -1222,7 +1226,15 @@ void AEAWCharacter::HandleImpact(FVector Location, EBodyRegion Region, bool bPar
 		const bool bCutWeapon = CurrentWeapon == EEAWWeapon::Sabre || CurrentWeapon == EEAWWeapon::Machado;
 		const bool bLegOk = bCutWeapon && AtkDir != EAttackDirection::Stab && AtkDir != EAttackDirection::Kick;
 		const bool bArmOk = CurrentWeapon != EEAWWeapon::Mosquete;
-		Other->NoteHit(Region, Location, Dir, !bFistHit, bArmOk, bLegOk);
+		// Fase 1 (2026-11-30): espadada/machadada na cabeca (golpe de corte, nao estocada) mata e esfacela a cabeca.
+		if (Region == EBodyRegion::Head && bCutWeapon && AtkDir != EAttackDirection::Stab && AtkDir != EAttackDirection::Kick)
+		{
+			Other->ApplyGore(Gore_ShatterHead, TEXT("head"), Location, Dir, 900.f);
+		}
+		else
+		{
+			Other->NoteHit(Region, Location, Dir, !bFistHit, bArmOk, bLegOk);
+		}
 	}
 	if (Other && !Other->Wounds->CanFight())
 	{
@@ -1292,6 +1304,29 @@ void AEAWCharacter::UpdateFeel(float Dt)
 	// Tremor de camera (so no dono): forte e curto, cai sozinho.
 	Trauma = FMath::Max(0.f, Trauma - Dt * 1.6f);
 	DamageFlash = FMath::Max(0.f, DamageFlash - Dt * 1.4f);
+	ScreenGoreAge += Dt;
+	// Agonia (todas as maquinas): caido, se contorce cada vez mais fraco (empurroes curtos nas maos, cabeca e pes).
+	if (bAnimated && Wounds && Wounds->GetLife() == EWoundLife::Incapacitated && Wounds->bUseHealthPool && GetMesh()->IsSimulatingPhysics())
+	{
+		AgonyTime += Dt;
+		AgonyNext -= Dt;
+		if (AgonyNext <= 0.f && AgonyTime < 10.f)
+		{
+			AgonyNext = FMath::FRandRange(0.35f, 0.9f) + AgonyTime * 0.06f;
+			const float K = FMath::Lerp(1.f, 0.25f, AgonyTime / 10.f);
+			static const TCHAR* Partes[] = { TEXT("hand_l"), TEXT("hand_r"), TEXT("head"), TEXT("foot_l"), TEXT("foot_r"), TEXT("spine_03") };
+			const FName B = Partes[FMath::RandRange(0, 5)];
+			if (!HiddenBones.Contains(B) && GetMesh()->GetBodyInstance(B))
+			{
+				GetMesh()->AddImpulse((FMath::VRand() * 120.f + FVector(0.f, 0.f, 90.f)) * K, B, true);
+			}
+		}
+	}
+	else
+	{
+		AgonyTime = 0.f;
+	}
+	if (ScreenGoreAge > ScreenGoreLife && ScreenSplats.Num() > 0) ScreenSplats.Reset();
 	if (bFirstPersonActive)
 	{
 		ShakeTime += Dt;
@@ -2033,12 +2068,14 @@ void AEAWCharacter::AplicarNacao()
 			FirstPersonMesh->HideBoneByName(TEXT("thigh_r"), EPhysBodyOp::PBO_None);
 		}
 	}
-	USkeletalMesh** P = &PecasNacao[N * 5];
+	USkeletalMesh** P = &PecasNacao[N * 7];
 	if (P[0]) PecaCabeca = P[0];
 	if (P[1]) PecaBracoE = P[1];
 	if (P[2]) PecaBracoD = P[2];
 	if (P[3]) PecaPernaE = P[3];
 	if (P[4]) PecaPernaD = P[4];
+	PecaCoxaE = P[5] ? P[5] : PecaPernaE;
+	PecaCoxaD = P[6] ? P[6] : PecaPernaD;
 }
 
 void AEAWCharacter::OnRep_DeathAnim()
@@ -2230,11 +2267,13 @@ void AEAWCharacter::TryDismember()
 		return;
 	}
 	CutBone = Bone;
-	UE_LOG(LogEAWCombat, Log, TEXT("%s: membro arrancado (%s)"), *GetName(), *Bone.ToString());
-	const FVector CutPoint = Body->GetSocketLocation(Bone);
-	const FVector OutDir = (CutPoint - Body->GetSocketLocation(Parent)).GetSafeNormal();
+	CutLimbAt(Bone, PieceMesh, Diameter, LastHitDir * 350.f + FVector(0.f, 0.f, 250.f), false);
+}
 
-	// 1) Peca solta: mesma pose do corpo neste instante, so o membro simula (o resto da peca nao tem vertices).
+USkeletalMeshComponent* AEAWCharacter::SpawnLimbPiece(FName Bone, USkeletalMesh* PieceMesh, const FVector& Fling)
+{
+	// Peca solta: mesma pose do corpo neste instante, so o membro simula (o resto da peca nao tem vertices).
+	USkeletalMeshComponent* Body = GetMesh();
 	USkeletalMeshComponent* Piece = NewObject<USkeletalMeshComponent>(this);
 	Piece->SetSkeletalMesh(PieceMesh);
 	Piece->SetPhysicsAsset(Body->GetPhysicsAsset());
@@ -2266,7 +2305,6 @@ void AEAWCharacter::TryDismember()
 	Piece->SetCollisionResponseToChannel(ECC_PhysicsBody, ECR_Ignore);
 	Piece->SetAllBodiesBelowSimulatePhysics(Bone, true, true);
 	Piece->SetAllBodiesBelowPhysicsBlendWeight(Bone, 1.f, false, true);
-	const FVector Fling = LastHitDir * 350.f + FVector(0.f, 0.f, 250.f);
 	for (FBodyInstance* B : Piece->Bodies)
 	{
 		if (B && B->IsValidBodyInstance() && B->BodySetup.IsValid() && InLimb(B->BodySetup->BoneName))
@@ -2279,21 +2317,7 @@ void AEAWCharacter::TryDismember()
 			B->UpdateDampingProperties();
 		}
 	}
-	Piece->AddAngularImpulseInDegrees(FVector::CrossProduct(FVector::UpVector, LastHitDir) * 600.f, Bone, true);
-
-	// 2) Corpo: o membro some (vertices encolhem ate a junta) e os corpos fisicos dele saem.
-	Body->HideBoneByName(Bone, EPhysBodyOp::PBO_Term);
-	if (Bone == TEXT("upperarm_r"))
-	{
-		// (a arma ja caiu da mao ao morrer)
-	}
-
-	// 3) Tampas vermelhas nos dois lados do corte e jatos de sangue pulsando.
-	AddCap(Body, Parent, CutPoint, OutDir, Diameter);
-	AddCap(Piece, Bone, CutPoint, -OutDir, Diameter);
-	AEAWBloodFX::Jet(GetWorld(), Body, Parent, CutPoint, OutDir + FVector(0.f, 0.f, 0.3f), 1.6f, 70.f);
-	AEAWBloodFX::Jet(GetWorld(), Piece, Bone, CutPoint, -OutDir, 0.7f, 35.f);
-	AEAWBloodFX::Burst(GetWorld(), CutPoint, LastHitDir + FVector(0.f, 0.f, 0.5f), 45, 380.f, this);
+	Piece->AddAngularImpulseInDegrees(FVector::CrossProduct(FVector::UpVector, Fling.GetSafeNormal2D()) * 600.f, Bone, true);
 
 	// Limite de pecas soltas no mundo (pedido: 20 por area) - as mais antigas somem.
 	static TArray<TWeakObjectPtr<USkeletalMeshComponent>> AllPieces;
@@ -2306,14 +2330,56 @@ void AEAWCharacter::TryDismember()
 		}
 		AllPieces.RemoveAt(0);
 	}
-	// Conferencia: quantos corpos fisicos da peca estao simulando (0 = peca presa no ar, ver bug #41).
+	return Piece;
+}
+
+void AEAWCharacter::HideGoreBone(FName Bone)
+{
+	GetMesh()->HideBoneByName(Bone, EPhysBodyOp::PBO_Term);
+	HiddenBones.AddUnique(Bone);
+}
+
+void AEAWCharacter::CutLimbAt(FName Bone, USkeletalMesh* PieceMesh, float Diameter, const FVector& Fling, bool bHeavy)
+{
+	UE_LOG(LogEAWCombat, Log, TEXT("%s: membro arrancado (%s)%s"), *GetName(), *Bone.ToString(), bHeavy ? TEXT(" [canhao]") : TEXT(""));
+	USkeletalMeshComponent* Body = GetMesh();
+	const FName Parent = Body->GetParentBone(Bone);
+	const FVector CutPoint = Body->GetSocketLocation(Bone);
+	const FVector OutDir = (CutPoint - Body->GetSocketLocation(Parent)).GetSafeNormal();
+	USkeletalMeshComponent* Piece = SpawnLimbPiece(Bone, PieceMesh, Fling);
+
+	// Corpo: o membro some (vertices encolhem ate a junta) e os corpos fisicos dele saem.
+	HideGoreBone(Bone);
+
+	// Tampas vermelhas nos dois lados do corte e o sangue.
+	AddCap(Body, Parent, CutPoint, OutDir, Diameter);
+	AddCap(Piece, Bone, CutPoint, -OutDir, Diameter);
+	if (!bHeavy && Wounds && Wounds->GetLife() == EWoundLife::Incapacitated)
+	{
+		bHeavy = true;   // agonizando: o coto jorra e derrama os 10 s (poca grande)
+	}
+	if (!bHeavy)
+	{
+		AEAWBloodFX::Jet(GetWorld(), Body, Parent, CutPoint, OutDir + FVector(0.f, 0.f, 0.3f), 1.6f, 70.f);
+		AEAWBloodFX::Jet(GetWorld(), Piece, Bone, CutPoint, -OutDir, 0.7f, 35.f);
+		AEAWBloodFX::Burst(GetWorld(), CutPoint, LastHitDir + FVector(0.f, 0.f, 0.5f), 45, 380.f, this);
+	}
+	else
+	{
+		// Bala de canhao (fase 1): o coto jorra pulsando no ritmo do coracao e derrama sem parar por muito tempo; o membro
+		// arrancado tambem sangra; borrifo enorme no impacto e poca grande embaixo do corpo.
+		AEAWBloodFX::Jet(GetWorld(), Body, Parent, CutPoint, OutDir + FVector(0.f, 0.f, 0.35f), 9.f, 150.f, 430.f, true);
+		AEAWBloodFX::Jet(GetWorld(), Body, Parent, CutPoint, OutDir, 14.f, 70.f, 70.f, false);
+		AEAWBloodFX::Jet(GetWorld(), Piece, Bone, CutPoint, -OutDir, 3.5f, 60.f, 180.f, false);
+		AEAWBloodFX::Burst(GetWorld(), CutPoint, Fling.GetSafeNormal() + FVector(0.f, 0.f, 0.3f), 140, 650.f, this);
+		AEAWBloodFX::Pool(GetWorld(), Body, Parent, 160.f, 14.f, 0.8f);
+	}
 	int32 NSim = 0;
 	for (FBodyInstance* B : Piece->Bodies)
 	{
 		NSim += B && B->IsValidBodyInstance() && B->IsInstanceSimulatingPhysics();
 	}
-	UE_LOG(LogEAWCombat, Log, TEXT("%s desmembrado: %s (regiao %d), corpos da peca simulando=%d"), *GetName(), *Bone.ToString(),
-		(int32)LastHitRegion, NSim);
+	UE_LOG(LogEAWCombat, Log, TEXT("%s desmembrado: %s, corpos da peca simulando=%d"), *GetName(), *Bone.ToString(), NSim);
 }
 
 void AEAWCharacter::AddCap(USceneComponent* Parent, FName Bone, const FVector& Point, const FVector& Dir, float Diameter)
@@ -2338,6 +2404,228 @@ void AEAWCharacter::AddCap(USceneComponent* Parent, FName Bone, const FVector& P
 	GoreComponents.Add(Cap);
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// Fase 1 "grande impacto" (2026-11-30): bala de canhao arranca membro / esfacela a cabeca / parte o corpo; tiro e golpe de
+// corte na cabeca esfacelam. O servidor decide o resultado (MulticastGore, ReceiveBullet), cada maquina desenha.
+// ---------------------------------------------------------------------------------------------------------------------
+uint8 AEAWCharacter::GoreForBone(FName Bone)
+{
+	const FString B = Bone.ToString();
+	if (Bone == NAME_None || B.IsEmpty()) return Gore_ShatterTorso;
+	if (B.StartsWith(TEXT("head")) || B.StartsWith(TEXT("neck"))) return Gore_ShatterHead;
+	if (B.StartsWith(TEXT("spine")) || B.StartsWith(TEXT("clavicle")) || B == TEXT("pelvis") || B == TEXT("root")) return Gore_ShatterTorso;
+	return Gore_Sever;   // braco, antebraco, mao, dedos, coxa, canela, pe
+}
+
+void AEAWCharacter::MulticastGore_Implementation(uint8 Kind, FName Bone, FVector_NetQuantize Point, FVector_NetQuantizeNormal Dir, float Force)
+{
+	ApplyGore(Kind, Bone, Point, Dir, Force);
+}
+
+void AEAWCharacter::ApplyGore(uint8 Kind, FName Bone, const FVector& Point, const FVector& Dir, float Force)
+{
+	LastHitDir = Dir.GetSafeNormal2D();
+	LastHitLocation = Point;
+	LastHitTime = GetWorld()->GetTimeSeconds();
+	StartRagdoll();   // o impacto mata: o corpo cai (nao faz nada se ja caiu)
+	const bool bVisual = bAnimated && AEAWBloodFX::IsGoreEnabled() && GetNetMode() != NM_DedicatedServer && GetMesh()->IsSimulatingPhysics();
+	if (bVisual)
+	{
+		const FVector Fling = Dir.GetSafeNormal() * FMath::Min(Force * 0.03f, 900.f) + FVector(0.f, 0.f, 220.f);
+		switch (Kind)
+		{
+		case Gore_Sever:
+		{
+			if (CutBone != NAME_None) break;
+			const FString B = Bone.ToString();
+			const bool bLeft = B.EndsWith(TEXT("_l"));
+			FName Root; USkeletalMesh* Piece = nullptr; float Diam = 11.f;
+			if (B.StartsWith(TEXT("thigh"))) { Root = bLeft ? TEXT("thigh_l") : TEXT("thigh_r"); Piece = bLeft ? PecaCoxaE : PecaCoxaD; Diam = 15.f; }
+			else if (B.StartsWith(TEXT("calf")) || B.StartsWith(TEXT("foot")) || B.StartsWith(TEXT("ball"))) { Root = bLeft ? TEXT("calf_l") : TEXT("calf_r"); Piece = bLeft ? PecaPernaE : PecaPernaD; }
+			else { Root = bLeft ? TEXT("upperarm_l") : TEXT("upperarm_r"); Piece = bLeft ? PecaBracoE : PecaBracoD; Diam = 11.f; }
+			if (Piece && GetMesh()->GetBoneIndex(Root) != INDEX_NONE)
+			{
+				CutBone = Root;
+				CutLimbAt(Root, Piece, Diam, Fling, true);
+			}
+			break;
+		}
+		case Gore_ShatterHead: ShatterHead(Point, Dir, Force); break;
+		case Gore_ShatterTorso: ShatterTorso(Point, Dir, Force); break;
+		default: break;
+		}
+	}
+	if (GetMesh()->IsSimulatingPhysics())
+	{
+		// O resto do corpo e jogado na direcao da bala (o quadril leva o empurrao principal).
+		// A bala atravessa o membro e passa pouca forca ao corpo (ele cai, nao voa); partir o tronco empurra mais.
+		const float K = Kind == Gore_ShatterTorso ? 0.012f : Kind == Gore_ShatterHead ? 0.005f : 0.003f;
+		GetMesh()->AddImpulseToAllBodiesBelow(Dir.GetSafeNormal() * FMath::Min(Force * K, 450.f) + FVector(0.f, 0.f, 60.f), TEXT("pelvis"), true, true);
+	}
+}
+
+void AEAWCharacter::SpawnFragments(const FString& Part, FName RefBone, const FVector& Dir, float Speed)
+{
+	USkeletalMeshComponent* Body = GetMesh();
+	const int32 Bi = Body->GetBoneIndex(RefBone);
+	if (Bi == INDEX_NONE || !Body->SkeletalMesh || !Body->GetComponentSpaceTransforms().IsValidIndex(Bi)) return;
+	// Os pedacos foram exportados na pose de repouso (origem = origem do personagem): nascem no lugar do osso com a variacao
+	// dele desde o repouso (repouso^-1 * pose atual * componente no mundo).
+	const FTransform RefCS = FAnimationRuntime::GetComponentSpaceTransformRefPose(Body->SkeletalMesh->GetRefSkeleton(), Bi);
+	const FTransform T = RefCS.Inverse() * Body->GetComponentSpaceTransforms()[Bi] * Body->GetComponentTransform();
+	const FVector Center = Body->GetSocketLocation(RefBone);
+	const FString Code = Nacao == 1 ? TEXT("GB") : TEXT("FR");
+	static TArray<TWeakObjectPtr<UStaticMeshComponent>> AllFrags;
+	int32 N = 0;
+	for (int32 k = -1; k < 48; ++k)
+	{
+		FString Name;
+		if (k < 0) { if (Part == TEXT("Cabeca")) Name = FString::Printf(TEXT("SM_Frag_%s_Chapeu"), *Code); else continue; }
+		else Name = FString::Printf(TEXT("SM_Frag_%s_%s_%02d"), *Code, *Part, k);
+		UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("/Game/Personagem/Fardas/Fragmentos/%s.%s"), *Name, *Name), nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (!M) { if (k >= 0) break; continue; }
+		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
+		C->SetStaticMesh(M);
+		C->SetWorldTransform(T);
+		C->SetCollisionProfileName(TEXT("PhysicsActor"));
+		C->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
+		C->SetCollisionResponseToChannel(ECC_Melee, ECR_Ignore);
+		C->SetCollisionResponseToChannel(ECC_PhysicsBody, ECR_Ignore);
+		C->RegisterComponent();
+		C->SetSimulatePhysics(true);
+		C->SetLinearDamping(0.15f);
+		C->SetAngularDamping(0.6f);
+		const FVector Mid = C->Bounds.Origin;
+		const FVector Radial = (Mid - Center).GetSafeNormal();
+		const bool bHat = k < 0;
+		const FVector V = Dir.GetSafeNormal() * Speed * FMath::FRandRange(0.45f, 1.f) + Radial * Speed * FMath::FRandRange(0.35f, 0.8f)
+			+ FVector(0.f, 0.f, FMath::FRandRange(150.f, 420.f) + (bHat ? 250.f : 0.f));
+		C->SetPhysicsLinearVelocity(V);
+		C->SetPhysicsAngularVelocityInDegrees(FMath::VRand() * FMath::FRandRange(200.f, 900.f));
+		GoreComponents.Add(C);
+		AllFrags.Add(C);
+		if (!bHat)
+		{
+			// cada pedaco sai soltando sangue (fio que acompanha o pedaco)
+			AEAWBloodFX::Jet(GetWorld(), C, NAME_None, Mid, -V.GetSafeNormal() + FVector(0.f, 0.f, 0.2f), 1.4f, 30.f, 120.f, false);
+		}
+		++N;
+	}
+	while (AllFrags.Num() > 120)
+	{
+		if (AllFrags[0].IsValid()) AllFrags[0]->DestroyComponent();
+		AllFrags.RemoveAt(0);
+	}
+	UE_LOG(LogEAWCombat, Log, TEXT("%s: %d pedacos (%s)"), *GetName(), N, *Part);
+}
+
+void AEAWCharacter::AddScreenGore(float Amount)
+{
+	if (!AEAWBloodFX::IsGoreEnabled()) return;
+	ScreenSplats.Reset();
+	ScreenGoreAge = 0.f;
+	DamageFlash = FMath::Min(1.f, DamageFlash + 0.5f * Amount);
+	// respingos grandes nas bordas e alguns no meio; pedacos de carne pequenos e escuros que escorrem
+	const int32 NSplat = FMath::RoundToInt(5.f + 7.f * Amount), NChunk = FMath::RoundToInt(4.f + 8.f * Amount);
+	for (int32 i = 0; i < NSplat; ++i)
+	{
+		const bool bEdge = FMath::FRand() < 0.65f;
+		FVector2D P(FMath::FRand(), FMath::FRand());
+		if (bEdge) { if (FMath::FRand() < 0.5f) P.X = FMath::FRand() < 0.5f ? FMath::FRandRange(0.f, 0.18f) : FMath::FRandRange(0.82f, 1.f);
+			else P.Y = FMath::FRand() < 0.5f ? FMath::FRandRange(0.f, 0.2f) : FMath::FRandRange(0.8f, 1.f); }
+		FEAWScreenSplat Sp{ P, FMath::FRandRange(0.18f, 0.42f) * (0.7f + 0.3f * Amount), FMath::FRandRange(0.f, 360.f), (uint8)FMath::RandRange(0, 2),
+			FLinearColor(FMath::FRandRange(0.30f, 0.48f), 0.015f, 0.01f, FMath::FRandRange(0.75f, 0.95f)), FMath::FRandRange(0.004f, 0.02f) };
+		// a maioria dos respingos escorre: um fio desce pela tela, rapido no comeco e freando (o sangue engrossa)
+		if (FMath::FRand() < 0.7f)
+		{
+			Sp.DripSpeed = FMath::FRandRange(0.06f, 0.16f);
+			Sp.DripMax = FMath::FRandRange(0.12f, 0.38f);
+			Sp.DripW = FMath::FRandRange(0.010f, 0.024f);
+		}
+		ScreenSplats.Add(Sp);
+	}
+	for (int32 i = 0; i < NChunk; ++i)
+	{
+		const bool bFlesh = FMath::FRand() < 0.35f;   // carne/osso (mais claro) ou coagulo (escuro)
+		ScreenSplats.Add({ FVector2D(FMath::FRandRange(0.08f, 0.92f), FMath::FRandRange(0.1f, 0.85f)), FMath::FRandRange(0.025f, 0.06f),
+			FMath::FRandRange(0.f, 360.f), (uint8)FMath::RandRange(0, 2),
+			bFlesh ? FLinearColor(0.55f, 0.18f, 0.15f, 1.f) : FLinearColor(0.16f, 0.01f, 0.01f, 1.f), FMath::FRandRange(0.03f, 0.09f) });
+	}
+	UE_LOG(LogEAWCombat, Log, TEXT("%s: sangue e pedacos na tela (%.2f)"), *GetName(), Amount);
+}
+
+void AEAWCharacter::SplashNearbyCameras(const FVector& Center, float Radius, float Amount)
+{
+	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
+	{
+		APlayerController* PC = It->Get();
+		if (!PC || !PC->IsLocalController()) continue;
+		AEAWCharacter* C = Cast<AEAWCharacter>(PC->GetPawn());
+		if (!C || C == this || !C->GetWounds() || !C->GetWounds()->CanFight()) continue;
+		FVector Eye; FRotator ViewRot;
+		PC->GetPlayerViewPoint(Eye, ViewRot);
+		const float D = FVector::Dist(C->GetActorLocation(), Center);
+		if (D > Radius) continue;
+		// mais perto = mais sangue; de costas para a explosao, menos
+		const float Facing = FVector::DotProduct(ViewRot.Vector(), (Center - Eye).GetSafeNormal()) > -0.2f ? 1.f : 0.5f;
+		C->AddScreenGore(Amount * (1.f - 0.5f * D / Radius) * Facing);
+	}
+}
+
+void AEAWCharacter::ShatterHead(const FVector& Point, const FVector& Dir, float Force)
+{
+	USkeletalMeshComponent* Body = GetMesh();
+	if (HiddenBones.Contains(TEXT("head")) || CutBone == TEXT("neck_01") || Body->GetBoneIndex(TEXT("head")) == INDEX_NONE) return;
+	const FVector HeadJoint = Body->GetSocketLocation(TEXT("head"));
+	const FVector NeckDir = (HeadJoint - Body->GetSocketLocation(TEXT("neck_01"))).GetSafeNormal();
+	UE_LOG(LogEAWCombat, Log, TEXT("%s: cabeca esfacelada (forca %.0f)"), *GetName(), Force);
+	SpawnFragments(TEXT("Cabeca"), TEXT("head"), Dir, FMath::Clamp(Force * 0.012f, 300.f, 520.f));
+	HideGoreBone(TEXT("head"));
+	CutBone = TEXT("head");
+	AddCap(Body, TEXT("neck_01"), HeadJoint, NeckDir, 12.f);
+	// Explosao (filetes longos para cima e para os lados, nevoa), o pescoco jorrando no ritmo do coracao e derramando, poca.
+	AEAWBloodFX::Burst(GetWorld(), HeadJoint, Dir.GetSafeNormal() * 0.6f + NeckDir, 170, 720.f, this);
+	AEAWBloodFX::Burst(GetWorld(), HeadJoint, NeckDir + FVector(0.f, 0.f, 0.4f), 90, 520.f, this);
+	AEAWBloodFX::Jet(GetWorld(), Body, TEXT("neck_01"), HeadJoint, NeckDir, 9.f, 160.f, 460.f, true);
+	AEAWBloodFX::Jet(GetWorld(), Body, TEXT("neck_01"), HeadJoint, NeckDir * 0.4f, 14.f, 70.f, 60.f, false);
+	AEAWBloodFX::Pool(GetWorld(), Body, TEXT("neck_01"), 170.f, 14.f, 0.9f);
+	SplashNearbyCameras(HeadJoint, 250.f, 1.f);   // raio pequeno (pedido do usuario)
+}
+
+void AEAWCharacter::ShatterTorso(const FVector& Point, const FVector& Dir, float Force)
+{
+	USkeletalMeshComponent* Body = GetMesh();
+	if (HiddenBones.Contains(TEXT("spine_01")) || Body->GetBoneIndex(TEXT("spine_01")) == INDEX_NONE) return;
+	UE_LOG(LogEAWCombat, Log, TEXT("%s: corpo partido (forca %.0f)"), *GetName(), Force);
+	const FVector D = Dir.GetSafeNormal();
+	const FVector Side = FVector::CrossProduct(D, FVector::UpVector).GetSafeNormal();
+	const float Spd = FMath::Clamp(Force * 0.015f, 350.f, 650.f);
+	const FVector WaistPoint = Body->GetSocketLocation(TEXT("spine_01"));
+	// Cabeca e bracos saem inteiros para lados diferentes; o tronco vira pedacos; quadril e pernas ficam (o corpo).
+	USkeletalMeshComponent* Head = PecaCabeca ? SpawnLimbPiece(TEXT("neck_01"), PecaCabeca, D * Spd + FVector(0.f, 0.f, 550.f)) : nullptr;
+	USkeletalMeshComponent* ArmL = PecaBracoE ? SpawnLimbPiece(TEXT("upperarm_l"), PecaBracoE, D * Spd * 0.7f - Side * 350.f + FVector(0.f, 0.f, 380.f)) : nullptr;
+	USkeletalMeshComponent* ArmR = PecaBracoD ? SpawnLimbPiece(TEXT("upperarm_r"), PecaBracoD, D * Spd * 0.7f + Side * 350.f + FVector(0.f, 0.f, 380.f)) : nullptr;
+	SpawnFragments(TEXT("Tronco"), TEXT("spine_03"), D, Spd);
+	HideGoreBone(TEXT("spine_01"));
+	CutBone = TEXT("spine_01");
+	AddCap(Body, TEXT("pelvis"), WaistPoint, FVector::UpVector, 24.f);
+	if (Head)
+	{
+		const FVector P = Head->GetSocketLocation(TEXT("neck_01"));
+		AddCap(Head, TEXT("neck_01"), P, -FVector::UpVector, 11.f);
+		AEAWBloodFX::Jet(GetWorld(), Head, TEXT("neck_01"), P, -FVector::UpVector, 3.f, 60.f, 160.f, false);
+	}
+	if (ArmL) AEAWBloodFX::Jet(GetWorld(), ArmL, TEXT("upperarm_l"), ArmL->GetSocketLocation(TEXT("upperarm_l")), -FVector::UpVector, 3.f, 50.f, 150.f, false);
+	if (ArmR) AEAWBloodFX::Jet(GetWorld(), ArmR, TEXT("upperarm_r"), ArmR->GetSocketLocation(TEXT("upperarm_r")), -FVector::UpVector, 3.f, 50.f, 150.f, false);
+	// muito sangue: borrifo enorme na direcao da bala, a cintura jorrando e derramando, poca grande
+	AEAWBloodFX::Burst(GetWorld(), WaistPoint + FVector(0.f, 0.f, 25.f), D + FVector(0.f, 0.f, 0.3f), 260, 850.f, this);
+	AEAWBloodFX::Burst(GetWorld(), WaistPoint + FVector(0.f, 0.f, 25.f), FVector(0.f, 0.f, 1.f), 120, 500.f, this);
+	AEAWBloodFX::Jet(GetWorld(), Body, TEXT("pelvis"), WaistPoint, FVector::UpVector, 10.f, 180.f, 380.f, true);
+	AEAWBloodFX::Jet(GetWorld(), Body, TEXT("pelvis"), WaistPoint, FVector(0.f, 0.f, 0.3f), 15.f, 90.f, 70.f, false);
+	AEAWBloodFX::Pool(GetWorld(), Body, TEXT("pelvis"), 220.f, 16.f, 0.6f);
+	SplashNearbyCameras(WaistPoint, 400.f, 1.4f);   // raio um pouco maior
+}
+
 void AEAWCharacter::ClearGore()
 {
 	for (UPrimitiveComponent* C : GoreComponents)
@@ -2353,6 +2641,11 @@ void AEAWCharacter::ClearGore()
 		GetMesh()->UnHideBoneByName(CutBone);
 		CutBone = NAME_None;
 	}
+	for (const FName& B : HiddenBones)
+	{
+		GetMesh()->UnHideBoneByName(B);
+	}
+	HiddenBones.Reset();
 	LastHitTime = -100.f;
 }
 
@@ -2389,7 +2682,7 @@ void AEAWCharacter::ResetSoldier()
 	Wounds->ResetWounds();
 	Combat->ResetCombat();
 	GetCharacterMovement()->SetMovementMode(MOVE_Walking);
-	const bool bHadCut = CutBone != NAME_None;
+	const bool bHadCut = CutBone != NAME_None || HiddenBones.Num() > 0;
 	ClearGore();
 	WoundMarks = 0;
 	Firearm->ResetFirearm();
@@ -2940,7 +3233,7 @@ void AEAWCharacter::PlayShotEffects(const FVector& Dir)
 	}
 }
 
-void AEAWCharacter::ReceiveBullet(const FVector& Location, const FVector& Dir, FName Bone, float EnergyJ, EBodyRegion Region)
+void AEAWCharacter::ReceiveBullet(const FVector& Location, const FVector& Dir, FName Bone, float EnergyJ, EBodyRegion Region, uint8 Gore)
 {
 	const FVector D = Dir.GetSafeNormal();
 	if (Bone == NAME_None)
@@ -2972,6 +3265,12 @@ void AEAWCharacter::ReceiveBullet(const FVector& Location, const FVector& Dir, F
 		AEAWBloodFX::Burst(GetWorld(), Location + D * 25.f, D + FVector(0.f, 0.f, 0.1f), 22, 380.f, this);
 	}
 	LastHitDir = D.GetSafeNormal2D();
+	if (Gore == Gore_ShatterHead)
+	{
+		// decidido pelo servidor (mosquete na cabeca; pistola a queima-roupa): a cabeca esfacela
+		ApplyGore(Gore_ShatterHead, TEXT("head"), Location, D, 600.f + EnergyJ * 0.5f);
+		return;
+	}
 	if (Wounds->CanFight())
 	{
 		ReactToHit(LastHitDir, false, FMath::Clamp(EnergyJ / 2400.f, 0.4f, 1.f));

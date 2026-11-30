@@ -4,6 +4,7 @@
 #include "EAWHUD.h"
 #include "Weapons/EAWFirearmComponent.h"
 #include "Weapons/EAWDroppedWeapon.h"
+#include "Weapons/EAWCannonBall.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
 #include "Components/StaticMeshComponent.h"
@@ -206,6 +207,11 @@ void AEAWGameMode::HandleStartingNewPlayer_Implementation(APlayerController* New
 		}
 	}
 
+	if (FCString::Strifind(Cmd, TEXT("EAWTesteCanhao=")) && !GetWorldTimerManager().IsTimerActive(CannonTimer))
+	{
+		// um tiro a cada 6 s (com "Todos" troca o alvo e o bot volta antes de cada tiro)
+		GetWorldTimerManager().SetTimer(CannonTimer, this, &AEAWGameMode::TestCannon, 6.f, true, 2.5f);
+	}
 	if (FParse::Param(Cmd, TEXT("EAWAutoTiro")) && NewPlayer && !AutoPC.IsValid())
 	{
 		AutoPC = NewPlayer;
@@ -320,6 +326,76 @@ void AEAWGameMode::AutoSpecial()
 	case 1: if (C->GetChargeAlpha() >= 1.f) { C->RequestChargeRelease(true, EAttackDirection::Special); AutoPhase = 2; AutoPhaseTime = 0.f; } break;
 	default: if (AutoPhaseTime > 4.0f) { AutoPhase = 0; AutoPhaseTime = 0.f; } break;
 	}
+}
+
+void AEAWGameMode::TestCannon()
+{
+	FString Alvo;
+	FParse::Value(FCommandLine::Get(), TEXT("EAWTesteCanhao="), Alvo);
+	AEAWCharacter* Bot = nullptr;
+	for (TActorIterator<AEAWCharacter> It(GetWorld()); It; ++It)
+	{
+		if (!It->IsPlayerControlled()) { Bot = *It; break; }
+	}
+	if (!Bot) return;
+	static const TCHAR* Todos[] = { TEXT("PernaE"), TEXT("PernaD"), TEXT("BracoE"), TEXT("BracoD"), TEXT("Cabeca"), TEXT("Tronco"), TEXT("CanelaE") };
+	if (Alvo != TEXT("Todos") && CannonShot > 0) return;   // um tiro so (o bot fica agonizando/caido para ver)
+	if (Alvo == TEXT("Todos"))
+	{
+		Alvo = Todos[CannonShot % 7];
+		if (CannonShot > 0) Bot->EAWReset();   // o bot volta inteiro antes do proximo tiro
+	}
+	++CannonShot;
+	// osso alvo: meio do osso (coxa, braco) ou o proprio osso (cabeca, tronco)
+	struct FAlvo { const TCHAR* Nome; const TCHAR* A; const TCHAR* B; };
+	static const FAlvo Mapa[] = { { TEXT("PernaE"), TEXT("thigh_l"), TEXT("calf_l") }, { TEXT("PernaD"), TEXT("thigh_r"), TEXT("calf_r") },
+		{ TEXT("CanelaE"), TEXT("calf_l"), TEXT("foot_l") }, { TEXT("BracoE"), TEXT("upperarm_l"), TEXT("lowerarm_l") },
+		{ TEXT("BracoD"), TEXT("upperarm_r"), TEXT("lowerarm_r") }, { TEXT("Cabeca"), TEXT("head"), TEXT("head") },
+		{ TEXT("Tronco"), TEXT("spine_02"), TEXT("spine_03") } };
+	const FAlvo* M = &Mapa[0];
+	for (const FAlvo& F : Mapa) { if (Alvo == F.Nome) { M = &F; break; } }
+	USkeletalMeshComponent* Mesh = Bot->GetMesh();
+	const FVector Target = (Mesh->GetSocketLocation(M->A) + Mesh->GetSocketLocation(M->B)) * 0.5f;
+	// O cubo fica a 15 m, do lado do alvo (perna/braco esquerdo: lado esquerdo do bot), na altura do alvo.
+	const bool bLeftSide = Alvo.EndsWith(TEXT("E"));
+	const FVector Side = bLeftSide ? -Bot->GetActorRightVector() : Bot->GetActorRightVector();
+	// camera de teste a 4 m do bot, de frente para ele (ve o membro saindo e o sangue)
+	if (CannonShot == 1)
+	{
+		if (APlayerController* PC = GetWorld()->GetFirstPlayerController())
+		{
+			const FVector Look = Bot->GetActorLocation() + FVector(0.f, 0.f, -20.f);
+			const FVector CamLoc = Look + Bot->GetActorForwardVector() * 270.f + FVector(0.f, 0.f, 50.f);
+			if (ACameraActor* Cam = GetWorld()->SpawnActor<ACameraActor>(CamLoc, (Look - CamLoc).Rotation()))
+			{
+				Cam->GetCameraComponent()->SetFieldOfView(75.f);
+				PC->SetViewTarget(Cam);
+			}
+		}
+	}
+	const FVector From = Target + Side * 1500.f;
+	if (!CannonCube.IsValid())
+	{
+		if (AStaticMeshActor* Cube = GetWorld()->SpawnActor<AStaticMeshActor>(From, FRotator::ZeroRotator))
+		{
+			Cube->SetMobility(EComponentMobility::Movable);
+			if (UStaticMesh* CM = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")))
+			{
+				Cube->GetStaticMeshComponent()->SetStaticMesh(CM);
+			}
+			Cube->GetStaticMeshComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Cube->SetActorScale3D(FVector(0.6f));
+			CannonCube = Cube;
+		}
+	}
+	else
+	{
+		CannonCube->SetActorLocation(From);
+	}
+	float Vel = 390.f;   // m/s (Gribeauval 12 libras)
+	FParse::Value(FCommandLine::Get(), TEXT("EAWCanhaoVel="), Vel);
+	UE_LOG(LogEAWCombat, Log, TEXT("teste canhao: alvo %s (%s)"), *Alvo, M->A);
+	AEAWCannonBall::Fire(GetWorld(), From - Side * 40.f, (Target - From).GetSafeNormal() * Vel * 100.f);
 }
 
 void AEAWGameMode::AutoFire()

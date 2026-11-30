@@ -21,6 +21,8 @@ atualizado: 2026-11-30
 6. [x] **Manga do sabre** (2026-11-30: braço nunca a menos de 14 cm da câmera; era 0,9 cm no golpe de cima pela esquerda) aparecendo num quadro da preparação em 1ª pessoa.
 7. [x] **Sombra do corpo em 1ª pessoa:** (2026-11-30: confirmada em foto — corpo inteiro, sabre e mão livre na sombra) conferir; na referência a mão livre aparece na sombra.
 
+**EM ANDAMENTO (2026-11-30): Fase 1 "Grande impacto"** — sangue mais real, bala de canhão arrancando braços/pernas, cabeça que esfacela (canhão, pistola à queima-roupa, mosquete, machado, espada), tiros fatais em cabeça/pescoço/peito/abdômen → [[Grande impacto - fase 1 (sangue, canhão, cabeça)]]. Fases 2 e 3: o usuário ainda planeja.
+
 **Próxima prioridade a definir (usuário, 2026-11-30): efeitos de sangue no impacto** (explosão da cabeça, pescoço jorrando, fio escorrendo em 3 níveis com poça, estocada que atravessa) → [[Efeitos de sangue - impacto (referência visual)]]. Como fazer: decidir junto (Niagara do zero ou pacote com licença).
 
 **Uniformes (decisão do usuário, 2026-11-30):** congelados nos 2 atuais (FR, GB) até animações/física/combate prontos; depois uniforme **modular** e só então outros países. Ver [[Combinados]].

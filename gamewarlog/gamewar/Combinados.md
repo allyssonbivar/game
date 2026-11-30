@@ -81,3 +81,4 @@ atualizado: 2026-11-26
   - Depois do combate pronto: **uniforme modular** — um corpo base (mesmo esqueleto e animações) + peças trocáveis (casaca, chapéu/barretina, correame, mochila) + cor e detalhes pela textura. Só então outros países ("escolher peças e cores", sem mexer nas animações).
 - **Golpe especial congelado (decisão do usuário, 2026-11-30):** sem especial, como a referência (ela não tem). No código fica comentado: `MeleeTypes.h`, linha `Attacks.Add(EAttackDirection::Special, Special)` — descomentar para voltar. Todo o resto (carga, condução da faca, efeitos, animações `AS_*_Especial`) continua no projeto.
 - **Corte de membro (decisão do usuário, 2026-11-30):** perna só com sabre e machado em golpe de corte; baioneta golpeia do tronco para cima (tronco, garganta, cabeça) e não arranca membro; faca não corta perna.
+- **Baioneta na cabeça pode degolar** (decisão do usuário, 2026-11-30), mas não arranca braço nem perna.
